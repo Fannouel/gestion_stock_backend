@@ -1,0 +1,32 @@
+{
+  "name": "smart-backend",
+  "version": "1.0.0",
+  "description": "Projet backend SMART",
+  "main": "index.ts",
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
+    "start": "nodemon src/index.ts"
+  },
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@prisma/client": "^6.18.0",
+    "@types/swagger-ui-express": "^4.1.8",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "express-openapi-validator": "^5.6.0",
+    "prisma": "^6.18.0",
+    "swagger-ui-express": "^5.0.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.5",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.9.1",
+    "jest": "^30.2.0",
+    "nodemon": "^3.1.10",
+    "ts-jest": "^29.4.5",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.9.3"
+  }
+}
