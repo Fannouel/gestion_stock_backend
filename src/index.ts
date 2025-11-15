@@ -1,6 +1,10 @@
 import type { Express, Request, Response } from 'express'
 import express from 'express'
-import { getAllUsers } from './controller/UserController.ts'
+import { swaggerUiServe, swaggerUiSetup } from './swagger.ts'
+import stockRouter from './router/stock.route.ts'
+import venteRouter from './router/vente.route.ts'
+import financeRouter from './router/finance.route.ts'
+import rhRouter from './router/rh.route.ts'
 
 
 const app:Express = express()
@@ -11,8 +15,10 @@ app.get('/',(req:Request,res:Response)=>{
     res.send({"greeting":"Hellow"})
 })
 
-app.get('/users',(req:Request,res:Response)=>{
-    res.send(getAllUsers())
-})
+app.use('/stock',stockRouter)
+app.use('/vente',venteRouter)
+app.use('/finance',financeRouter)
+app.use("/rh",rhRouter)
+app.get("/api",swaggerUiServe)
 
 app.listen(3000)

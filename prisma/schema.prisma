@@ -5,7 +5,7 @@
 // Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
 
 generator client {
-  provider = "prisma-client"
+  provider = "prisma-client-js"
   output   = "../src/generated/prisma"
 }
 
@@ -14,22 +14,78 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model Utilisateur{
-  id    Int @id @default(autoincrement())
-  nom   String
-  email String @unique
-  mdp   String
+model Utilisateur {
+  id        Int       @id @default(autoincrement())
+  nom       String
+  email     String    @unique
+  mdp       String
+  idProfession  Int
+  
+  profession  Profession @relation(fields: [idProfession],references: [id])
+  @@map("utilisateurs")
+  pointages Pointage[]
 }
 
 model Produit {
-  id Int @id @default(autoincrement())
-  numero String
-  nom String
-  prix Int
-  type String
-  quantite Int
+  id          Int       @id @default(autoincrement())
+  numero      String    @unique // ex: REF001
+  nom         String
+  prixAchat   Int       @default(0)// prix unitaire de référence (en centimes pour éviter les floats)
+  prixVente   Int       @default(0)
+  type        String    // ex: "électronique", "alimentaire", etc.
+  quantite    Int       @default(0) // stock actuel
+  transactions Transaction[]
+
+  @@map("produits")
+  commandes Commande[]
+}
+
+model Commande{
+  id  Int   @id @default(autoincrement())
+  idProduit Int
+  quantite  Int
+  valide  Boolean
+  date  DateTime @default(now())
+
+  produit Produit @relation(fields: [idProduit],references: [id])
 }
 
 model Transaction {
-  id Int @id @default(autoincrement())
+  id              Int       @id @default(autoincrement())
+  type            TransactionType
+  quantite        Int
+  prixUnitaire    Int       // prix au moment de la transaction
+  date            DateTime  @default(now())
+  produitId       Int
+  ref             String    @default("")
+
+  // Relations
+  produit         Produit     @relation(fields: [produitId], references: [id])
+
+  @@index([produitId])
+  @@index([date])
+  @@map("transactions")
+}
+
+// Enum pour le type de transaction
+enum TransactionType {
+  ENTREE
+  SORTIE
+}
+
+model Pointage {
+  id  Int   @id @default(autoincrement())
+  in  DateTime
+  out DateTime
+  idUser  Int
+
+  utilisateur Utilisateur @relation(fields: [idUser],references: [id])
+}
+
+model Profession {
+  id  Int   @id @default(autoincrement())
+  poste String
+  salaire Int
+
+  utilisateurs Utilisateur[]
 }

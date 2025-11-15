@@ -1,8 +1,8 @@
 // src/swagger.ts
-import swaggerJsdoc from 'swagger-jsdoc';
-import swaggerUi from 'swagger-ui-express';
+// import swaggerJsdoc from 'swagger-jsdoc';
+import swaggerUi, { type SwaggerOptions } from 'swagger-ui-express';
 
-const options = {
+const options:SwaggerOptions = {
   definition: {
     openapi: '3.0.0',
     info: {
@@ -29,6 +29,7 @@ const options = {
   apis: ['./src/routes/*.ts'], // Chemins vers tes routes
 };
 
-export const specs = swaggerJsdoc(options);
-export const swaggerUiServe = swaggerUi.serve;
-export const swaggerUiSetup = swaggerUi.setup(specs);
+// export const specs = swaggerJsdoc(options);
+export const swaggerUiSetup = swaggerUi.setup({options});
+swaggerUi.generateHTML({options})
+export const swaggerUiServe = swaggerUi.serve
