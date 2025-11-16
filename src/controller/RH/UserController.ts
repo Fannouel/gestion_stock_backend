@@ -18,6 +18,7 @@ const prisma:PrismaClient = new PrismaClient()
 export const getAllUsers = async ():Promise<User[]>=>{
     return await prisma.utilisateur.findMany({
         select:{
+            id:true,
             nom:true,
             email:true
         }

@@ -10,7 +10,7 @@ interface ProduitCreateInput {
   quantite?: number;
 }
 
-const prisma:PrismaClient = new PrismaClient()
+export const prisma:PrismaClient = new PrismaClient()
 
 export class ProduitController {
   

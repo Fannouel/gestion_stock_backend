@@ -1,47 +1,138 @@
+// routes/commande.route.ts
 import { Router, type Request, type Response } from "express";
 import VenteController from "../../controller/vente/VenteController.ts";
 import CommandeController from "../../controller/vente/CommandeController.ts";
 
-const commandeRouter = Router()
+const commandeRouter = Router();
 
-commandeRouter.get('/', async (req:Request,res:Response)=>{
-    const commande = await CommandeController.commandes()
-    res.status(200).json(commande)
-})
+/**
+ * @swagger
+ * /vente/commande:
+ *   get:
+ *     summary: Liste toutes les commandes
+ *     tags: [Ventes - Commandes]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Liste des commandes
+ */
+commandeRouter.get('/', async (req: Request, res: Response) => {
+  const commande = await CommandeController.commandes();
+  res.status(200).json(commande);
+});
 
-commandeRouter.post('/',async (req:Request,res:Response)=>{
-    const commande = await CommandeController.create(req.body)
-    res.status(200).json(commande)
-})
+/**
+ * @swagger
+ * /vente/commande:
+ *   post:
+ *     summary: Créer une commande
+ *     tags: [Ventes - Commandes]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/CommandePost'
+ *     responses:
+ *       200:
+ *         description: Commande créée
+ */
+commandeRouter.post('/', async (req: Request, res: Response) => {
+  const commande = await CommandeController.create(req.body);
+  res.status(200).json(commande);
+});
 
-commandeRouter.put('/:id',async (req:Request,res:Response)=>{
-    const {id} = req.params
-    if(!isNaN(parseInt(id!))){
-        const commande = await CommandeController.update(parseInt(id!),req.body)
-        res.status(201).json(commande)
-    }else{
-        res.status(300).send({error:"Parameter id must be a number"})
-    }
-})
+/**
+ * @swagger
+ * /vente/commande/{id}:
+ *   put:
+ *     summary: Mettre à jour une commande
+ *     tags: [Ventes - Commandes]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/CommandePost'
+ *     responses:
+ *       201:
+ *         description: Mise à jour OK
+ */
+commandeRouter.put('/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  if (!isNaN(parseInt(id!))) {
+    const commande = await CommandeController.update(parseInt(id!), req.body);
+    res.status(201).json(commande);
+  } else {
+    res.status(400).json({ error: "Parameter id must be a number" });
+  }
+});
 
-commandeRouter.delete('/:id',async (req:Request,res:Response)=>{
-    const {id} = req.params
-    if(!isNaN(parseInt(id!))){
-        const commande = await CommandeController.cancel(parseInt(id!))
-        res.status(201).json(commande)
-    }else{
-        res.status(300).send({error:"Parameter id must be a number"})
-    }
-})
+/**
+ * @swagger
+ * /vente/commande/{id}:
+ *   delete:
+ *     summary: Annuler une commande
+ *     tags: [Ventes - Commandes]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       201:
+ *         description: Commande annulée
+ */
+commandeRouter.delete('/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  if (!isNaN(parseInt(id!))) {
+    const commande = await CommandeController.cancel(parseInt(id!));
+    res.status(201).json(commande);
+  } else {
+    res.status(400).json({ error: "Parameter id must be a number" });
+  }
+});
 
-commandeRouter.get('/valid/:id',async (req:Request,res:Response)=>{
-    const {id} = req.params
-    if(!isNaN(parseInt(id!))){
-        const commande = await CommandeController.valid(parseInt(id!))
-        res.status(201).json(commande)
-    }else{
-        res.status(300).send({error:"Parameter id must be a number"})
-    }
-})
+/**
+ * @swagger
+ * /vente/commande/valid/{id}:
+ *   get:
+ *     summary: Valider une commande
+ *     tags: [Ventes - Commandes]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       201:
+ *         description: Commande validée
+ */
+commandeRouter.get('/valid/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  if (!isNaN(parseInt(id!))) {
+    const commande = await CommandeController.valid(parseInt(id!));
+    res.status(201).json(commande);
+  } else {
+    res.status(400).json({ error: "Parameter id must be a number" });
+  }
+});
 
-export default commandeRouter
+export default commandeRouter;
