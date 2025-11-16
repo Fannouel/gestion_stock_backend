@@ -50,7 +50,7 @@ export const createNewUser = async (newUser:UserPost):Promise<User>=>{
 }
 
 export const absents = async ()=>{
-    const transaction = await prisma.pointage.findMany()
+    const pointage = await prisma.pointage.findMany()
     const personnel = await prisma.utilisateur.findMany(
         {
             select:{
@@ -62,7 +62,7 @@ export const absents = async ()=>{
         }
     )
 
-    return personnel.filter(p=>transaction.find(t=>p.id===t.idUser && t.in.getUTCDate()===new Date().getUTCDate()))
+    return personnel.filter(p=>pointage.find(t=>p.id===t.idUser && t.in.getUTCDate()===new Date().getUTCDate()))
 }
 
 export const presents = async ()=>{

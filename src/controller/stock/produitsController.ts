@@ -59,6 +59,10 @@ export class ProduitController {
           orderBy: { date: 'desc' },
           take: 5
         },
+        commandes:{
+          orderBy:{date: 'desc'},
+          take: 5
+        }
       },
     });
   }

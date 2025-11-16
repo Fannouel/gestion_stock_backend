@@ -3,21 +3,14 @@ import { PrismaClient, type Pointage } from "../../generated/prisma/index.js";
 
 const prisma = new PrismaClient()
 
-interface PointRegister{
-    in: Date,
-    out: Date,
-    idUser : number
-}
-
 export default class PointageController{
 
-    static async enter(data:PointRegister):Promise<Pointage>{
-        const {out,idUser} = data
+    static async enter(id:number):Promise<Pointage>{
 
         const finishedPointage = await prisma.pointage.findUnique({
             where:{
-                id: idUser,
-                in: new Date()
+                id,
+                in: new Date().toISOString()
             }
         })
 
@@ -27,9 +20,9 @@ export default class PointageController{
         return await prisma.pointage.create(
             {
                 data:{
-                    out,
-                    idUser,
-                    in:data.in
+                    out:new Date(),
+                    idUser:id,
+                    in:new Date()
                 }
             }
         )
@@ -37,18 +30,13 @@ export default class PointageController{
 
     static async out(id:number){
         
-        const finishedPointage = await prisma.pointage.findUnique({
+        const finishedPointage = await prisma.pointage.findMany({
             where:{
-                id,
-                out:{
-                    not: new Date()
-                }
+                id
             }
         })
 
-        if(finishedPointage){
-            return finishedPointage
-        }
+        const concernedPointage = finishedPointage.find(p=>p.in.toLocaleString() === new Date().toLocaleString())
 
         return await prisma.pointage.update(
             {
@@ -69,7 +57,7 @@ export default class PointageController{
                     in:'desc'
                 },
                 where:{
-                    id
+                    idUser:id
                 }
             }
         )

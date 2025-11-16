@@ -3,7 +3,7 @@ import PointageController from "../../controller/RH/PointageController.ts";
 
 const pointageRouter = Router()
 
-pointageRouter.post('/',async (req:Request,res:Response)=>{
+pointageRouter.get('/in/:id',async (req:Request,res:Response)=>{
     const pointage = await PointageController.enter(req.body)
     res.status(200).send(pointage)
 })

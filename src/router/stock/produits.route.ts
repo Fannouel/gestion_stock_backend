@@ -28,8 +28,8 @@ ProduitRouter.get('/alerts',async (req,res) =>{
 })
 
 // READ ONE
-ProduitRouter.get("/:id", async (req, res) => {
-  const transaction = await ProduitController.findById(parseInt(req.params.id));
+ProduitRouter.get("/id/:id", async (req, res) => {
+  const transaction = await ProduitController.findById(parseInt(req.params.id!));
   if (!transaction) return res.status(404).json({ error: "Non trouvée" });
   res.json(transaction);
 });
