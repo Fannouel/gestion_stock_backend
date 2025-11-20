@@ -1,23 +1,17 @@
 // src/services/transaction.service.ts
 import { PrismaClient } from "../../generated/prisma/index.js";
 import type { Transaction, TransactionType } from "../../generated/prisma/index.js";
+import type { CurrentUser, TransactionCreateInput, TransactionUpdateInput } from "../../interfaces/interfaces.ts";
+import { save } from "../../utils/Archives/ArchiveSaver.ts";
+import { saveActivity } from "../../utils/History/HistorySaver.ts";
 
 
 const prisma:PrismaClient= new PrismaClient()
-interface TransactionCreateInput {
-  type: "ENTREE" | "SORTIE";
-  quantite: number;
-  prixUnitaire: number;
-  produitId: number
-}
 
-interface TransactionUpdateInput {
-  prixUnitaire?: number;
-}
 
 export class TransactionController {
   // CREATE + GESTION DU STOCK
-  static async create(data: TransactionCreateInput): Promise<Transaction> {
+  static async create(data: TransactionCreateInput, user:CurrentUser): Promise<Transaction> {
     let { type, quantite, prixUnitaire, produitId } = data;
 
     if (quantite <= 0) {
@@ -29,9 +23,9 @@ export class TransactionController {
     }
 
     const ref = `${type.substring(0,1)}${Date.now().toString().substring(3,8)}`
-    
+    let typeMouvement = ""
 
-    return await prisma.$transaction(async (tx:any) => {
+    const newTransaction = await prisma.$transaction(async (tx:any) => {
       const produit = await tx.produit.findUnique({ where: { id: produitId } });
 
       if (!produit) throw new Error("Produit introuvable");
@@ -39,6 +33,7 @@ export class TransactionController {
       let nouvelleQuantite = produit.quantite;
 
       if (type === "ENTREE") {
+        typeMouvement = "entrée"
         nouvelleQuantite += quantite;
 
         // Mise à jour du stock
@@ -48,6 +43,7 @@ export class TransactionController {
         });
 
       } else if (type === "SORTIE") {
+        typeMouvement = "sortie"
         if (produit.quantite < quantite) {
           throw new Error(
             `Stock insuffisant. Disponible: ${produit.quantite}, Demandé: ${quantite}`
@@ -78,16 +74,23 @@ export class TransactionController {
         },
       });
     });
+
+    await saveActivity({
+      idUser: user.userId,
+      action:JSON.stringify({type:`Enregistrement ${typeMouvement} de stock: `,data:newTransaction})
+    })
+
+    return newTransaction
   }
 
   // READ ALL (avec filtres)
-  static async findAll(filters?: {
-    produitId?: number;
-    type?: "ENTREE" | "SORTIE";
-    dateDebut?: string;
-    dateFin?: string;
-  }): Promise<Transaction[]> {
+  static async findAll(id:number): Promise<Transaction[]> {
     return await prisma.transaction.findMany({
+      where:{
+        produit:{
+          idEntreprise: id
+        }
+      },
       orderBy: { date: "desc" }
     });
   }
@@ -103,22 +106,30 @@ export class TransactionController {
   }
 
   // UPDATE (prix unitaire seulement)
-  static async update(id: number, data: TransactionUpdateInput): Promise<Transaction> {
+  static async update(id: number, data: TransactionUpdateInput,user:CurrentUser): Promise<Transaction> {
     if (Object.keys(data).length === 0) {
       throw new Error("Aucune donnée à mettre à jour");
     }
 
-    return await prisma.transaction.update({
+    const updatedTransaction = await prisma.transaction.update({
       where: { id },
       data,
       include: {
         produit: { select: { nom: true } }
       },
     });
+
+    await saveActivity({
+      idUser: user.userId,
+      action:JSON.stringify({type:`Modification mouvement de stock: `,data:updatedTransaction})
+    })
+
+    return updatedTransaction
+
   }
 
   // DELETE (inversion du stock)
-  static async delete(id: number): Promise<Transaction> {
+  static async delete(id: number,user:CurrentUser): Promise<Transaction> {
     return await prisma.$transaction(async (tx:any) => {
       const transaction = await tx.transaction.findUnique({
         where: { id },
@@ -146,7 +157,19 @@ export class TransactionController {
       });
 
       // Suppression
-      return await tx.transaction.delete({ where: { id } });
+      const deletedTransaction = await tx.transaction.delete({ where: { id } });
+      
+      const activity = await saveActivity({
+        idUser: user.userId,
+        action:JSON.stringify({type:`Modification mouvement de stock: `,data:deletedTransaction})
+      })
+      await save({
+        idActivity: activity?.id!,
+        dataType: "TRANSACTION",
+        data: JSON.stringify(deletedTransaction)
+      })
+
+      return deletedTransaction
     });
   }
 }

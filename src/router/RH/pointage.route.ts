@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import PointageController from "../../controller/RH/PointageController.ts";
+import { authAdmin } from "../../Middlewares/AuthMiddleware.ts";
 
 const pointageRouter = Router()
 
@@ -73,7 +74,7 @@ pointageRouter.get('/out/:id',async (req:Request,res:Response)=>{
  *       200:
  *         description: Liste des pointages
  */
-pointageRouter.get('/registers/:id',async (req:Request,res:Response)=>{
+pointageRouter.get('/registers/:id',authAdmin, async (req:Request,res:Response)=>{
     const {id} = req.params
     const pointages = await PointageController.pointRegister(parseInt(id!))
     res.status(200).send(pointages)

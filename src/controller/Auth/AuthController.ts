@@ -1,0 +1,227 @@
+import { compare, hash } from "bcrypt";
+import crypto from "crypto"
+import { PrismaClient, type Utilisateur } from "../../generated/prisma/index.js";
+import jwt from "jsonwebtoken";
+import type { CurrentUser, LoginPayload, LoginResponse } from "../../interfaces/interfaces.ts";
+import AuthenticationTracker from "../../utils/tasks/AuthenticationTracker.ts";
+import { addDays } from "date-fns";
+import { sendPasswordResetEmail } from "../../utils/Mail/Mailer.ts";
+import { saveActivity } from "../../utils/History/HistorySaver.ts";
+
+const prisma: PrismaClient = new PrismaClient();
+const { sign, verify } = jwt;
+
+// Clé secrète JWT - À stocker dans les variables d'environnement
+const JWT_SECRET = process.env.JWT_TOKEN || "7FUVHVMB!89VA642I0X3C";
+const JWT_EXPIRES_IN = "24h";
+
+interface resetPassword{
+  code:string,
+  newPassword:string
+}
+
+export default class AuthController {
+  
+  static async login(data: LoginPayload,req:any): Promise<LoginResponse> {
+    const { email, password } = data;
+    
+    const user = await prisma.utilisateur.findUnique({
+      where: { email },
+      include: {
+        profession: {
+          select:{
+            poste:true,
+            entreprise: true
+          }
+        }
+      }
+    });
+
+    if (!user) {
+      throw new Error("Email inexistant ou incorrect.");
+    }
+
+    if (await compare(password, user.mdp)) {
+      const token = sign(
+        {
+          userId: user.id,
+          email: user.email,
+          nom: user.nom,
+          role: user.role,
+          idProfession: user.idProfession,
+          idEntreprise: user.profession.entreprise.id
+        },
+        JWT_SECRET,
+        { expiresIn: JWT_EXPIRES_IN }
+      );
+
+      await AuthenticationTracker.logLogin(user.id, req);
+
+      return {
+        token,
+        user: {
+          id: user.id,
+          nom: user.nom,
+          email: user.email,
+          role: user.role,
+          profession: user.profession
+        }
+      };
+    } else {
+      throw new Error("Mot de passe incorrect");
+    }
+  }
+
+  static async verifyToken(token: string): Promise<any> {
+    try {
+      const decoded = verify(token, JWT_SECRET);
+      return decoded;
+    } catch (error: any) {
+      throw new Error("Token invalide ou expiré");
+    }
+  }
+
+  static async register(data: {
+    nom: string;
+    email: string;
+    password: string;
+    idProfession: number;
+    role: "ADMIN" | "USER" | "SUPERADMIN";
+  }): Promise<Utilisateur> {
+    const { nom, email, password, idProfession, role } = data;
+
+    // Vérifier si l'email existe déjà
+    const existingUser = await prisma.utilisateur.findUnique({
+      where: { email }
+    });
+
+    if (existingUser) {
+      throw new Error("Cet email est déjà utilisé");
+    }
+
+    // Hasher le mot de passe
+    const hashedPassword = await hash(password, 12);
+
+    // Créer l'utilisateur
+    const newUser = await prisma.utilisateur.create({
+      data: {
+        nom,
+        email,
+        mdp: hashedPassword,
+        idProfession,
+        role
+      },
+      include: {
+        profession: true
+      }
+    });
+
+    return newUser;
+  }
+
+  static extractTokenFromHeader(authHeader: string | undefined): string {
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      throw new Error("Token manquant ou format incorrect");
+    }
+    return authHeader.substring(7);
+  }
+
+  static async logout(user:CurrentUser) {
+    await AuthenticationTracker.logLogout(user.userId!)
+    await prisma.blackListedTokens.create({
+      data:{
+        token: user.token,
+        expired: addDays(new Date(),2)
+      }
+    })
+    return { message: "Déconnexion réussie" };
+  }
+
+  private static generateResetCode(): string {
+    return crypto.randomBytes(7).toString("hex");
+  }
+
+  // 1. Demande de réinitialisation
+  static async forgotPassword(email: string,currentUser:CurrentUser): Promise<{ message: string }> {
+    const user = await prisma.utilisateur.findUnique({ where: { email } });
+
+    if (!user) {
+      // Sécurité : on ne dit pas si l'email existe
+      return { message: "Si l'adresse existe, un e-mail a été envoyé." };
+    }
+
+    // Supprimer les anciens codes
+    await prisma.passwordReset.deleteMany({ where: { email } });
+
+    const code = this.generateResetCode();
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 min
+
+    await prisma.passwordReset.create({
+      data: {
+        email,
+        code,
+        expiresAt,
+      },
+    });
+
+    await sendPasswordResetEmail(email, code,currentUser);
+
+    await saveActivity({
+      idUser: currentUser.userId,
+      action:"Demande de changement de mot de passe"
+    })
+
+    return { message: "Si l'adresse existe, un e-mail a été envoyé." };
+  }
+
+  // 2. Vérification du token + réinitialisation
+  static async resetPassword(data:resetPassword,user:CurrentUser): Promise<{ message: string }> {
+    
+    const {newPassword,code} = data
+
+    if (newPassword.length < 6) {
+      throw new Error("Le mot de passe doit faire au moins 6 caractères");
+    }
+
+    const resetRequest = await prisma.passwordReset.findUnique({
+      where: { code },
+    });
+
+    if (!resetRequest) {
+      throw new Error("Code invalide ou expiré");
+    }
+
+    if (resetRequest.used) {
+      throw new Error("Ce code a déjà été utilisé");
+    }
+
+    if (new Date() > resetRequest.expiresAt) {
+      throw new Error("Ce code a expiré. Veuillez refaire une demande.");
+    }
+
+    // Mettre à jour le mot de passe
+    const updatedUser = prisma.utilisateur.update({
+      where: { email: resetRequest.email },
+      data: {
+        mdp: await hash(newPassword, 12),
+      },
+    });
+
+    // Marquer comme utilisé + supprimer les autres
+    await prisma.passwordReset.update({
+      where: { code },
+      data: { used: true },
+    });
+
+    // Optionnel : déconnecter toutes les sessions (sécurité)
+    await AuthenticationTracker.logLogout((await updatedUser).id);
+
+    await saveActivity({
+      idUser: user.userId,
+      action:"Changement de mot de passe"
+    })
+
+    return { message: "Mot de passe réinitialisé avec succès !" };
+    
+  }
+}

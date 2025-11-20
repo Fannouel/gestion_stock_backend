@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { type Request, type Response } from "express";
 import ProfessionController from "../../controller/RH/ProfessionController.ts";
+import { authAdmin } from "../../Middlewares/AuthMiddleware.ts";
 
 const professionRouter = Router()
 
@@ -75,10 +76,10 @@ professionRouter.get('/id/:id',async (req:Request,res:Response)=>{
  *       200:
  *         description: Profession créée
  */
-professionRouter.post('/',async (req:Request,res:Response)=>{
-    const {poste,salaire} = req.body
+professionRouter.post('/',authAdmin,async (req:Request,res:Response)=>{
+    const {poste,salaire,idEntreprise} = req.body
     if(poste.trim()!=="" && !isNaN(salaire)){
-        const profession = await ProfessionController.addNewProfession({poste,salaire})
+        const profession = await ProfessionController.addNewProfession({poste,salaire,idEntreprise},req.currentUser!)
         res.status(200).send(profession)
     }else{
         res.status(300).send({error:"Value poste of type string and salaire of type number expected."})
@@ -109,11 +110,20 @@ professionRouter.post('/',async (req:Request,res:Response)=>{
  *       200:
  *         description: Profession mise à jour
  */
-professionRouter.put('/:id',async (req:Request,res:Response)=>{
-    const {poste,salaire} = req.body
+professionRouter.put('/:id',authAdmin,async (req:Request,res:Response)=>{
+    const {poste,salaire,idEntreprise} = req.body
     const {id} = req.params
-    if(poste.trim()!=="" && !isNaN(parseInt(salaire)) && !isNaN(parseInt(id!))){
-        const profession = await ProfessionController.updateProfession(parseInt(id!),{poste,salaire})
+
+    if(poste.trim()!=="" && !isNaN(parseInt(salaire)) && !isNaN(parseInt(idEntreprise)) && !isNaN(parseInt(id!))){
+        const profession = await ProfessionController.updateProfession(
+            parseInt(id!),
+            {
+                poste,
+                salaire,
+                idEntreprise
+            },
+            req.currentUser!
+        )
         res.status(200).send(profession)
     }else{
         res.status(300).send({error:"Parameter id of type number, value poste of type string and salaire of type number expected."})
@@ -134,24 +144,35 @@ professionRouter.put('/:id',async (req:Request,res:Response)=>{
  *         required: true
  *         schema:
  *           type: integer
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *              type: object
+    *              properties:
+    *                idUser:
+    *                  type: integer
+    *                token:
+    *                  type: string
  *     responses:
  *       200:
  *         description: Profession suprimmée
  */
-professionRouter.delete('/:id',async (req:Request,res:Response)=>{
-    const {poste,salaire} = req.body
+professionRouter.delete('/:id', authAdmin, async (req:Request,res:Response)=>{
+    const {idUser,token} = req.body
     const {id} = req.params
-    if(poste.trim()!=="" && !isNaN(parseInt(salaire)) && !isNaN(parseInt(id!))){
-        const profession = await ProfessionController.deleteProfession(parseInt(id!))
+    if(!isNaN(parseInt(idUser)) && !isNaN(parseInt(id!))){
+        const profession = await ProfessionController.deleteProfession(parseInt(id!),req.currentUser!)
         res.status(200).send(profession)
     }else{
-        res.status(300).send({error:"Parameter id of type number, value poste of type string and salaire of type number expected."})
+        res.status(300).send({error:"Parameter id or idUser of type number, value token of type string expected."})
     }
 })
 
 /**
  * @swagger
- * /rh/professions/bilan:
+ * /rh/profession/bilan:
  *   get:
  *     summary: Bilan des professions (Personnels par poste , salaire, etc...)
  *     tags: [RH - Professions]

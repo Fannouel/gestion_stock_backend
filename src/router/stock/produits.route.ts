@@ -1,12 +1,13 @@
 // routes/transaction.routes.ts
 import express, { type Request, type Response } from "express";
 import { prisma, ProduitController } from "../../controller/stock/produitsController.ts";
+import { adminOnly, authMiddleware } from "../../Middlewares/AuthMiddleware.ts";
 
 const ProduitRouter = express.Router();
 
 /**
  * @swagger
- * /stock/produit:
+ * /stock/produit/:
  *   post:
  *     summary: Créer un nouveau produit
  *     tags: [Stock - Produits]
@@ -45,6 +46,9 @@ const ProduitRouter = express.Router();
  *               quantite:
  *                 type: integer
  *                 example: 100
+ *               idEntreprise:
+ *                 type: integer
+ *                 example: 1
  *     responses:
  *       201:
  *         description: Produit créé avec succès
@@ -55,9 +59,9 @@ const ProduitRouter = express.Router();
  *       400:
  *         description: Erreur de validation
  */
-ProduitRouter.post("/", async (req, res) => {
+ProduitRouter.post("/",authMiddleware,async (req, res) => {
   try {
-    const transaction = await ProduitController.create(req.body);
+    const transaction = await ProduitController.create(req.body,req.currentUser!);
     res.status(201).json(transaction);
   } catch (error: any) {
     res.status(400).json({ error: error.message });
@@ -66,12 +70,18 @@ ProduitRouter.post("/", async (req, res) => {
 
 /**
  * @swagger
- * /stock/produit:
+ * /stock/produit/company/{id}:
  *   get:
- *     summary: Liste tous les produits en stock
+ *     summary: Liste tous les produits en stock dans l'entreprise identifiée
  *     tags: [Stock - Produits]
  *     security:
  *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
  *     responses:
  *       200:
  *         description: Liste des produits en stock
@@ -82,20 +92,30 @@ ProduitRouter.post("/", async (req, res) => {
  *               items:
  *                 $ref: '#/components/schemas/Produit'
  */
-ProduitRouter.get("/", async (req: Request, res: Response) => {
-  // const filters = req.query as any;
-  const products = await ProduitController.findAll();
-  res.json(products);
+ProduitRouter.get("/company/:id", async (req: Request, res: Response) => {
+  const {id} = req.params
+  if(!isNaN(parseInt(id!))){
+    const products = await ProduitController.findAll(parseInt(id!));
+    res.json(products).status(200);
+  }else{
+      res.status(400).send({"error":"id must be integer."})
+  }
 });
 
 /**
  * @swagger
- * /stock/produit/alerts:
+ * /stock/produit/alerts/company/{id}:
  *   get:
- *     summary: Liste des produits en alerte (stock épuisé)
+ *     summary: Liste des produits en alerte (stock épuisé) dans l'entreprise identifiée
  *     tags: [Stock - Produits]
  *     security:
  *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
  *     responses:
  *       200:
  *         description: Produits avec stock faible
@@ -106,9 +126,14 @@ ProduitRouter.get("/", async (req: Request, res: Response) => {
  *               items:
  *                 $ref: '#/components/schemas/Produit'
  */
-ProduitRouter.get('/alerts', async (req, res) => {
-  const products = await ProduitController.findEpuisedProducts();
-  res.json(products);
+ProduitRouter.get('/alerts/company/:id', async (req, res) => {
+  const {id} = req.params
+  if(!isNaN(parseInt(id!))){
+    const products = await ProduitController.findEpuisedProducts();
+    res.json(products).status(200);
+  }else{
+      res.status(400).send({"error":"id must be integer."})
+  }
 });
 
 /**
@@ -137,9 +162,15 @@ ProduitRouter.get('/alerts', async (req, res) => {
  *         description: Produit non trouvé
  */
 ProduitRouter.get("/id/:id", async (req, res) => {
-  const transaction = await ProduitController.findById(parseInt(req.params.id!));
-  if (!transaction) return res.status(404).json({ error: "Non trouvé" });
-  res.json(transaction);
+  const {id} = req.params
+  if(!isNaN(parseInt(id!))){
+    const product = await ProduitController.findById(parseInt(id!));
+    if (!product) return res.status(404).json({ error: "Non trouvé" });
+    res.json(product).status(200);
+  }else{
+      res.status(400).send({"error":"id must be integer."})
+  }
+  
 });
 
 /**
@@ -185,13 +216,21 @@ ProduitRouter.get("/id/:id", async (req, res) => {
  *       400:
  *         description: Erreur de validation
  */
-ProduitRouter.patch("/:id", async (req, res) => {
-  try {
-    const produit = await ProduitController.update(parseInt(req.params.id), req.body);
-    res.json(produit);
-  } catch (error: any) {
-    res.status(400).json({ error: error.message });
+ProduitRouter.patch("/:id",authMiddleware,async (req, res) => {
+
+  const {id} = req.params
+  const {currentUser} = req
+  if(!isNaN(parseInt(id!))){
+    try {
+      const produit = await ProduitController.update(parseInt(id!), req.body,currentUser!);
+      res.json(produit);
+    } catch (error: any) {
+      res.status(400).json({ error: error.message });
+    }
+  }else{
+      res.status(400).send({"error":"id must be integer."})
   }
+ 
 });
 
 /**
@@ -232,11 +271,12 @@ ProduitRouter.patch("/:id", async (req, res) => {
  *       500:
  *         description: Erreur serveur
  */
-ProduitRouter.post('/sp/:id', async (req: Request, res: Response) => {
+ProduitRouter.post('/sp/:id', authMiddleware, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { prix } = req.body;
-    const prod = await ProduitController.addSoldPrice(parseInt(id!), parseInt(prix));
+    const {currentUser} = req
+    const prod = await ProduitController.addSoldPrice(parseInt(id!), parseInt(prix),currentUser!);
     res.status(201).json(prod);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -271,12 +311,18 @@ ProduitRouter.post('/sp/:id', async (req: Request, res: Response) => {
  *       400:
  *         description: Erreur
  */
-ProduitRouter.delete("/:id", async (req, res) => {
-  try {
-    const transaction = await ProduitController.delete(parseInt(req.params.id));
-    res.json({ message: "Supprimée avec succès", transaction });
-  } catch (error: any) {
-    res.status(400).json({ error: error.message });
+ProduitRouter.delete("/:id",authMiddleware,adminOnly, async (req, res) => {
+  const {id} = req.params
+  const {currentUser} = req
+  if(!isNaN(parseInt(id!))){
+    try {
+      const transaction = await ProduitController.delete(parseInt(id!),currentUser!);
+      res.json({ message: "Supprimée avec succès", transaction });
+    } catch (error: any) {
+      res.status(400).json({ error: error.message });
+    }
+  }else{
+    res.status(400).send({errorMessage:"Parameter id must be a number."})
   }
 });
 
@@ -309,6 +355,9 @@ ProduitRouter.delete("/:id", async (req, res) => {
  *         quantite:
  *           type: integer
  *           example: 100
+ *         idEntreprise:
+ *           type: integer
+ *           example: 1
  *       required:
  *         - id
  *         - nom

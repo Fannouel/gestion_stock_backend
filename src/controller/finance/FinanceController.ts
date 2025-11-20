@@ -1,131 +1,196 @@
+// src/controllers/FinanceController.ts
 import { PrismaClient, type Transaction } from "../../generated/prisma/index.js";
-import { type Request, type Response } from "express";
+import {
+  startOfWeek,
+  endOfWeek,
+  subWeeks,
+  startOfMonth,
+  endOfMonth,
+  subMonths,
+  format,
+  startOfYear,
+  endOfYear,
+} from "date-fns";
+import type { CurrentUser } from "../../interfaces/interfaces.ts";
 
-const prisma:PrismaClient = new PrismaClient()
+const prisma = new PrismaClient();
 
-interface Bilan{
-    revenus : number,
-    depense : number,
-    variation : string
+interface PeriodStats {
+  periode: string;
+  chiffreAffaires: number;     
+  coutVentes: number;          
+  margeBrute: number;
+  depensesExploitation: number;
+  resultatExploitation: number;
+  variation: string; 
 }
 
-interface Stats {
-    semaine : string,
-    revenus : number,
-    depense : number
+interface BilanFinancier {
+  chiffreAffaires: number;
+  coutVentes: number;
+  margeBrute: number;
+  margeBrutePourcentage: string;
+  beneficeNetEstime: number;
+  tresorerieEstimee: number;
+  evolutionMensuelle: string;
 }
 
-interface DateInterval{
-    debut: number,
-    fin: number
-}
+export default class FinanceController {
 
-export default class FinanceController{
+  // 1. Revenus hebdomadaires (vraie semaine ISO : lundi → dimanche)
+  static async weeklyRevenue(currentUser: CurrentUser) {
+    const now = new Date();
 
-    static async weeklyRevenue(){
+    const thisWeekStart = startOfWeek(now, { weekStartsOn: 1 });
+    const thisWeekEnd = endOfWeek(now, { weekStartsOn: 1 });
+    const lastWeekStart = startOfWeek(subWeeks(now, 1), { weekStartsOn: 1 });
+    const lastWeekEnd = endOfWeek(subWeeks(now, 1), { weekStartsOn: 1 });
 
-        let actualWeekStats:Stats = {
-            semaine: "actuelle",
-            revenus:0,
-            depense:0
-        }
-        let lastWeekStats = {
-            semaine: "actuelle",
-            revenus:0,
-            depense:0
-        }
+    const [thisWeekTx, lastWeekTx] = await Promise.all([
+      prisma.transaction.findMany({
+        where: {
+          produit: { idEntreprise: currentUser.idEntreprise },
+          date: { gte: thisWeekStart, lte: thisWeekEnd },
+        },
+      }),
+      prisma.transaction.findMany({
+        where: {
+          produit: { idEntreprise: currentUser.idEntreprise },
+          date: { gte: lastWeekStart, lte: lastWeekEnd },
+        },
+      }),
+    ]);
 
-        let thisWeek = this.getParsedActualWeek()
-        let lastWeek = this.getLastWeek()
+    const calc = (txs: Transaction[]) => {
+      let ca = 0;
+      let cout = 0;
+      txs.forEach(t => {
+        const montant = t.prixUnitaire * t.quantite;
+        if (t.type === "SORTIE") ca += montant;
+        else if (t.type === "ENTREE") cout += montant;
+      });
+      return { ca, cout, marge: ca - cout };
+    };
 
-        actualWeekStats.semaine = `${thisWeek.d} à ${thisWeek.f}`
-        lastWeekStats.semaine = `${lastWeek.d} à ${lastWeek.f}`
+    const thisWeek = calc(thisWeekTx);
+    const lastWeek = calc(lastWeekTx);
 
-        const mouvements:Transaction[] = await prisma.transaction.findMany()
+    const variation = lastWeek.ca === 0
+      ? (thisWeek.ca > 0 ? "+100%" : "0%")
+      : `${((thisWeek.ca - lastWeek.ca) / lastWeek.ca * 100).toFixed(1)}%`;
 
-        mouvements.map(m=>{
-            if(m.type.toLowerCase()=="sortie"){
-                if(m.date.toLocaleDateString()<thisWeek.f && m.date.toLocaleDateString()>thisWeek.d){
-                    actualWeekStats.revenus += m.prixUnitaire * m.quantite
-                }else if(m.date.toLocaleDateString()<lastWeek.f && m.date.toLocaleDateString()>lastWeek.d){
-                    lastWeekStats.revenus += m.prixUnitaire * m.quantite
-                }
-            }else{
-                if(m.date.toLocaleDateString()<thisWeek.f && m.date.toLocaleDateString()>thisWeek.d){
-                    actualWeekStats.depense += m.prixUnitaire * m.quantite
-                }else if(m.date.toLocaleDateString()<lastWeek.f && m.date.toLocaleDateString()>lastWeek.d){
-                    lastWeekStats.depense += m.prixUnitaire * m.quantite
-                }
-            }
-        })
+    return {
+      current: {
+        periode: `${format(thisWeekStart, "dd MMM")} - ${format(thisWeekEnd, "dd MMM yyyy")}`,
+        chiffreAffaires: thisWeek.ca,
+        coutVentes: thisWeek.cout,
+        margeBrute: thisWeek.marge,
+        margePourcentage: thisWeek.ca ? `${(thisWeek.marge / thisWeek.ca * 100).toFixed(1)}%` : "0%",
+      },
+      previous: {
+        periode: `${format(lastWeekStart, "dd MMM")} - ${format(lastWeekEnd, "dd MMM yyyy")}`,
+        chiffreAffaires: lastWeek.ca,
+        coutVentes: lastWeek.cout,
+        margeBrute: lastWeek.marge,
+      },
+      variation,
+    };
+  }
 
-        return {lastWeekStats,actualWeekStats,variation:this.calculateVariation({lastWeekStats,actualWeekStats})}
-    }
+  // 2. Bilan complet de l’entreprise (tout historique)
+  static async bilanComplet(currentUser: CurrentUser): Promise<BilanFinancier> {
+    const allTx = await prisma.transaction.findMany({
+      where: { produit: { idEntreprise: currentUser.idEntreprise } },
+    });
 
-    static async bilan():Promise<Bilan>{
-        let bilan:Bilan = {
-            revenus : 0,
-            depense : 0,
-            variation : '0%'
-        }
+    const thisMonthStart = startOfMonth(new Date());
+    const lastMonthStart = startOfMonth(subMonths(new Date(), 1));
+    const lastMonthEnd = endOfMonth(subMonths(new Date(), 1));
 
-        const mouvements:Transaction[] = await prisma.transaction.findMany()
+    const [thisMonthTx, lastMonthTx, allSalaries] = await Promise.all([
+      prisma.transaction.findMany({
+        where: {
+          produit: { idEntreprise: currentUser.idEntreprise },
+          date: { gte: thisMonthStart },
+        },
+      }),
+      prisma.transaction.findMany({
+        where: {
+          produit: { idEntreprise: currentUser.idEntreprise },
+          date: { gte: lastMonthStart, lte: lastMonthEnd },
+        },
+      }),
+      prisma.profession.findMany({
+        where: { idEntreprise: currentUser.idEntreprise },
+        include: { utilisateurs: true },
+      }),
+    ]);
 
-        mouvements.map(m=>{
-            if(m.type.toLowerCase()==="sortie"){
-                bilan.revenus += m.prixUnitaire * m.quantite
-            }else{
-                bilan.depense += m.prixUnitaire * m.quantite
-            }
-        })
+    // Calcul CA et coût des ventes
+    let caTotal = 0;
+    let coutVentesTotal = 0;
 
-        if(bilan.depense===0 && bilan.revenus ===0){
-            bilan.variation = '0%'
-        }else if(bilan.revenus!==0 && bilan.depense>=0){
-            bilan.variation = `${Math.round(100 - (bilan.depense*100 / bilan.revenus))}%`
-        }else{
-            bilan.variation = `${Math.round(100 - (bilan.revenus*100 / bilan.depense))}%`
-        }
+    allTx.forEach(t => {
+      const montant = t.prixUnitaire * t.quantite;
+      if (t.type === "SORTIE") caTotal += montant;
+      else if (t.type === "ENTREE") coutVentesTotal += montant;
+    });
 
-        return bilan
-    }
+    const margeBrute = caTotal - coutVentesTotal;
+    const margePourcentage = caTotal > 0 ? (margeBrute / caTotal) * 100 : 0;
 
-    private static getThisWeek():DateInterval{
-        let dateDuWeek = new Date().getDay()
-        return {debut:new Date().getDate() - (dateDuWeek-1),fin:new Date().getDate() + (7-dateDuWeek)}
-    }
+    // Estimation masse salariale mensuelle
+    const masseSalarialeMensuelle = allSalaries.reduce((sum, prof) => {
+      return sum + (prof.salaire * prof.utilisateurs.length);
+    }, 0);
 
-    private static getParsedActualWeek():{d:string,f:string}{
-        return this.parseDate(this.getThisWeek())
-    }
+    // CA du mois en cours vs mois précédent
+    const caThisMonth = thisMonthTx.filter(t => t.type === "SORTIE")
+      .reduce((s, t) => s + t.prixUnitaire * t.quantite, 0);
+    const caLastMonth = lastMonthTx.filter(t => t.type === "SORTIE")
+      .reduce((s, t) => s + t.prixUnitaire * t.quantite, 0);
 
-    private static getLastWeek():{d:string,f:string}{
-        const actualWeek = this.getThisWeek()
+    const evolution = caLastMonth === 0
+      ? (caThisMonth > 0 ? "+100%" : "0%")
+      : `${((caThisMonth - caLastMonth) / caLastMonth * 100).toFixed(1)}%`;
 
-        return this.parseDate({debut: actualWeek.debut - 7,fin:actualWeek.debut - 1})
-    }
+    return {
+      chiffreAffaires: caTotal,
+      coutVentes: coutVentesTotal,
+      margeBrute,
+      margeBrutePourcentage: `${margePourcentage.toFixed(1)}%`,
+      beneficeNetEstime: margeBrute - masseSalarialeMensuelle * 12, // estimation annuelle
+      tresorerieEstimee: caTotal - coutVentesTotal - masseSalarialeMensuelle * 3, // estimation 3 mois
+      evolutionMensuelle: evolution,
+    };
+  }
 
-    private static parseDate(date:DateInterval):{d:string,f:string}{
-        return {
-            d:new Date(`${new Date().getMonth()+1}-${date.debut}-${new Date().getFullYear()}`).toLocaleDateString(),
-            f:new Date(`${new Date().getMonth()+1}-${date.fin}-${new Date().getFullYear()}`).toLocaleDateString()
-        }
-    }
+  // 3. Évolution par mois (graphique)
+  static async evolutionMensuelle(currentUser: CurrentUser) {
+    const start = startOfYear(new Date());
+    const transactions = await prisma.transaction.findMany({
+      where: {
+        produit: { idEntreprise: currentUser.idEntreprise },
+        date: { gte: start },
+      },
+      orderBy: { date: "asc" },
+    });
 
-    private static calculateVariation(data:{lastWeekStats:Stats,actualWeekStats:Stats}):String{
-        const lastWeekRevenue = data.lastWeekStats.revenus
-        const actualWeekRevenue = data.actualWeekStats.revenus
-        let variation = '0%'
+    const monthly: Record<string, { ca: number; cout: number }> = {};
 
-        
-        if(actualWeekRevenue<lastWeekRevenue && actualWeekRevenue>0){
-            variation = `-${100 - (lastWeekRevenue*100/actualWeekRevenue)}%`
-        }else if(lastWeekRevenue>0){
-            variation = `${100 - (actualWeekRevenue*100/lastWeekRevenue)}%`
-        }else if(lastWeekRevenue>=0 && actualWeekRevenue>0){
-            variation = `${100 - (lastWeekRevenue*100/actualWeekRevenue)}%`
-        }
+    transactions.forEach(t => {
+      const monthKey = format(t.date, "MMM yyyy");
+      if (!monthly[monthKey]) monthly[monthKey] = { ca: 0, cout: 0 };
+      const montant = t.prixUnitaire * t.quantite;
+      if (t.type === "SORTIE") monthly[monthKey].ca += montant;
+      else monthly[monthKey].cout += montant;
+    });
 
-        return variation
-    }
+    return Object.entries(monthly).map(([mois, data]) => ({
+      mois,
+      chiffreAffaires: data.ca,
+      coutVentes: data.cout,
+      marge: data.ca - data.cout,
+    }));
+  }
 }

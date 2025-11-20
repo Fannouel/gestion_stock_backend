@@ -1,5 +1,7 @@
 import express, { type Request, type Response } from "express"
-import { absents, createNewUser, getAllUsers, presents, type UserPost } from "../../controller/RH/UserController.ts"
+import { absents, createNewUser, getAllUsers, presents } from "../../controller/RH/UserController.ts"
+import type { UserPost } from "../../interfaces/interfaces.ts"
+import { authAdmin } from "../../Middlewares/AuthMiddleware.ts"
 
 
 const staffRouter = express.Router()
@@ -7,9 +9,9 @@ const staffRouter = express.Router()
 
 /**
  * @swagger
- * /rh/staff:
+*   /rh/staff/:
  *   get:
- *     summary: Liste tout le personnel
+ *     summary: Liste tout le personnel de l'entreprise utilisant l'application
  *     tags: [RH - Staff]
  *     security:
  *       - bearerAuth: []
@@ -23,39 +25,14 @@ const staffRouter = express.Router()
  *               items:
  *                 $ref: '#/components/schemas/User'
  */
-staffRouter.get('/',async (req:Request,res:Response)=>{
-    const allUsers = await getAllUsers()
+staffRouter.get('/',authAdmin,async (req:Request,res:Response)=>{
+    const allUsers = await getAllUsers(req.currentUser!)
     res.send(allUsers).status(200)
 })
 
 /**
  * @swagger
- * /rh/staff:
- *   post:
- *     summary: Ajouter un membre du staff
- *     tags: [RH - Staff]
- *     security:
- *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/UserPost'
- *     responses:
- *       201:
- *         description: Staff créé
- */
-staffRouter.post('/',async(req:Request,res:Response)=>{
-    console.log(req.body)
-    const newUser:UserPost = req.body
-    const nouveau = await createNewUser(newUser)
-    res.send(nouveau).status(201)
-})
-
-/**
- * @swagger
- * /rh/staff/missed:
+ * /rh/staff/missed/:
  *   get:
  *     summary: Personnel absent
  *     tags: [RH - Staff]
@@ -65,14 +42,14 @@ staffRouter.post('/',async(req:Request,res:Response)=>{
  *       200:
  *         description: Absents
  */
-staffRouter.get('/missed', async (req:Request,res:Response)=>{
-    const missed = await absents()
+staffRouter.get('/missed/',authAdmin, async (req:Request,res:Response)=>{
+    const missed = await absents(req.currentUser!)
     res.status(200).send(missed)
 })
 
 /**
  * @swagger
- * /rh/staff/present:
+ * /rh/staff/present/:
  *   get:
  *     summary: Personnel présent
  *     tags: [RH - Staff]
@@ -82,8 +59,8 @@ staffRouter.get('/missed', async (req:Request,res:Response)=>{
  *       200:
  *         description: Présents
  */
-staffRouter.get('/present', async (req:Request,res:Response)=>{
-    const present = await presents()
+staffRouter.get('/present/',authAdmin, async (req:Request,res:Response)=>{
+    const present = await presents(req.currentUser!)
     res.status(200).send(present)
 })
 

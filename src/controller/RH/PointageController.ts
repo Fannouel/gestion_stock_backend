@@ -71,15 +71,24 @@ export default class PointageController {
       throw new Error("Erreur: l'heure d'entrée est dans le futur.");
     }
 
+    const finalPointTime = new Date()
+    
+    const duree =  Math.round(
+      (finalPointTime.getTime() - pointageEnCours.in.getTime()) / (1000 * 60 * 60)
+    )
+
     // Mettre à jour avec l'heure de sortie
-    return await prisma.pointage.update({
+    const updated = await prisma.pointage.update({
       where: {
         id: pointageEnCours.id,
       },
       data: {
-        out: new Date(),
+        out: finalPointTime,
+        duration: duree
       },
     });
+
+    return updated
   }
 
   /**

@@ -8,7 +8,7 @@ const venteVRouter = Router()
  * /vente/:
  *   get:
  *     summary: Liste des ventes réalisés
- *     tags: [Vente - ventes]
+ *     tags: [Ventes]
  *     security:
  *       - bearerAuth: []
  *     responses:

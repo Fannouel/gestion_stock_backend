@@ -1,29 +1,37 @@
 import { PrismaClient } from "../../generated/prisma/index.js";
+import type { CurrentUser, Profession, UserInfo } from "../../interfaces/interfaces.ts";
+import { save } from "../../utils/Archives/ArchiveSaver.ts";
+import { saveActivity } from "../../utils/History/HistorySaver.ts";
 
 const prisma:PrismaClient = new PrismaClient()
 
-interface Profession{
-    poste:string,
-    salaire:number
-}
+
 
 export default class ProfessionController{
 
-    static async addNewProfession(data:Profession){
-        const {poste,salaire} = data
+    static async addNewProfession(data:Profession ,user:CurrentUser){
+        const {poste,salaire,idEntreprise} = data
         try{
-            return prisma.profession.create({
+            const profession = prisma.profession.create({
                 data:{
                     poste,
-                    salaire
+                    salaire,
+                    idEntreprise
                 }
             })
+
+            await saveActivity({
+                idUser: user.userId,
+                action:JSON.stringify({type:"Ajout profession",data:profession})
+            })
+
+            return profession
         }catch(error:any){
             throw new Error('Erreur lors de l\'ajout de nouvelle profession.')
         }
     }
 
-    static async updateProfession(id:number,data:Profession){
+    static async updateProfession(id:number,data:Profession,user:CurrentUser){
         const {poste,salaire} = data
         const profession = await prisma.profession.findUnique({
             where:{
@@ -32,7 +40,7 @@ export default class ProfessionController{
         })
         if(profession?.id){
             try{
-                return prisma.profession.update({
+                const updatedProfession = await prisma.profession.update({
                     data:{
                         poste,
                         salaire
@@ -41,6 +49,12 @@ export default class ProfessionController{
                         id
                     }
                 })
+                await saveActivity({
+                    idUser: user.userId,
+                    action:JSON.stringify({type:"Modification profession",data:updatedProfession})
+                })
+
+                return updatedProfession
             }catch(error:any){
                 throw new Error('Erreur lors de la modification de la profession.')
             }
@@ -48,19 +62,36 @@ export default class ProfessionController{
         throw new Error(`La profession ayant l'id ${id} est introuvable.`)
     }
 
-    static async deleteProfession(id:number){
+    static async deleteProfession(id:number,user:CurrentUser){
         const profession = await prisma.profession.findUnique({
             where:{
                 id
             }
         })
+        
         if(profession?.id){
+                    
             try{
-                return prisma.profession.delete({
+                const deletedProfession = prisma.profession.delete({
                     where:{
                         id
                     }
                 })
+
+                //Enregistrement de l'activité
+                const newActivity = await saveActivity({
+                    idUser: user.userId,
+                    action:JSON.stringify({type:"Suppression de profession",data:profession})
+                })
+    
+                // Deplacement dans l'archive
+                save({
+                    idActivity : newActivity!.id,
+                    dataType : "PROFESSION",
+                    data: JSON.stringify(profession)
+                })
+
+                return deletedProfession
             }catch(error:any){
                 throw new Error('Erreur lors de la suppression de la profession.\n'+error.message)
             }
@@ -72,7 +103,13 @@ export default class ProfessionController{
         return await prisma.profession.findMany(
             {
                include:{
-                    utilisateurs:true
+                    utilisateurs:{
+                        select:{
+                            nom:true,
+                            email:true,
+                            role:true
+                        }
+                    }
                }
             }
         )

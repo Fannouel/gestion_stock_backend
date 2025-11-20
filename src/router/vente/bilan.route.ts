@@ -1,5 +1,6 @@
 import { Router , type Request, type Response } from "express";
 import VenteController from "../../controller/vente/VenteController.ts";
+import { authMiddleware } from "../../Middlewares/AuthMiddleware.ts";
 
 const bilanVRouter = Router()
 
@@ -8,7 +9,7 @@ const bilanVRouter = Router()
  * /vente/bilan:
  *   get:
  *     summary: Bilan des ventes
- *     tags: [Ventes - Bilan]
+ *     tags: [Ventes]
  *     security:
  *       - bearerAuth: []
  *     responses:
@@ -26,7 +27,7 @@ const bilanVRouter = Router()
  *                  stock:
  *                        type: integer
  */
-bilanVRouter.get('/',async (req:Request,res:Response)=>{
+bilanVRouter.get('/',authMiddleware,async (req:Request,res:Response)=>{
     const stats = await VenteController.bilan()
     res.status(200).json(stats)
 })

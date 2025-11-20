@@ -9,7 +9,7 @@ const produitsVRouter = Router()
  * /vente/produits/:
  *   get:
  *     summary: Liste tous les produits disponibles à la vente 
- *     tags: [Vente - Produits]
+ *     tags: [Ventes]
  *     security:
  *       - bearerAuth: []
  *     responses:

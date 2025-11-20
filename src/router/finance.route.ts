@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import FinanceController from "../controller/finance/FinanceController.ts";
+import { authAdmin, authMiddleware } from "../Middlewares/AuthMiddleware.ts";
 
 const financeRouter:Router = Router()
 
@@ -8,7 +9,7 @@ const financeRouter:Router = Router()
  * /finance/bilan:
  *   get:
  *     summary: Bilan financière
- *     tags: [Finance - Bilan]
+ *     tags: [Finance]
  *     security:
  *       - bearerAuth: []
  *     responses:
@@ -20,24 +21,24 @@ const financeRouter:Router = Router()
  *               type: object
  *               properties:
  *                  revenus:
- *                      type: integer
+ *                      type: number
  *                  depense:
- *                       type: integer
+ *                       type: number
  *                  variation:
  *                        type: string
  */
-financeRouter.get('/bilan',async (req:Request,res:Response)=>{
-    const bilan = await FinanceController.bilan()
+financeRouter.get('/bilan',authMiddleware, async (req:Request,res:Response)=>{
+    const bilan = await FinanceController.bilanComplet(req.currentUser!)
     res.status(200).json(bilan)
 })
 
 
 /**
  * @swagger
- * /finance/revenue/week:
+ * /finance/revenus/week:
  *   get:
  *     summary: Revenus hebdomadaire
- *     tags: [Finance - Hebdo]
+ *     tags: [Finance]
  *     security:
  *       - bearerAuth: []
  *     responses:
@@ -54,21 +55,54 @@ financeRouter.get('/bilan',async (req:Request,res:Response)=>{
 *                          semaine: 
 *                              type: string
 *                          revenus:
-*                              type: integer
+*                              type: number
 *                          depense:
-*                              type: integer
+*                              type: number
 *                  actualWeekStats:
 *                      type: object
 *                      properties:
 *                           semaine: 
 *                              type: string
 *                           revenus:
-*                               type: integer
+*                               type: number
 *                           depense:
-*                               type: integer
+*                               type: number
  */
-financeRouter.get('/revenue/week',async (req:Request,res:Response)=>{
-    const wr = await FinanceController.weeklyRevenue()
+financeRouter.get('/revenus/week',authMiddleware, async (req:Request,res:Response)=>{
+    const wr = await FinanceController.weeklyRevenue(req.currentUser!)
+    res.status(200).json(wr)
+})
+
+/**
+ * @swagger
+ * /finance/evolution/mois:
+ *   get:
+ *     summary: Evolution mensuelle
+ *     tags: [Finance]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Evolution mensuelle
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 type: object
+ *                 properties:
+ *                    mois:
+ *                      type: string
+ *                    chiffreAffaires:
+ *                      type: number
+ *                    coutVentes:
+ *                      type: number
+ *                    marge:
+ *                      type: number
+ * 
+ */
+financeRouter.get('/evolution/mois',authMiddleware, async (req:Request,res:Response)=>{
+    const wr = await FinanceController.evolutionMensuelle(req.currentUser!)
     res.status(200).json(wr)
 })
 

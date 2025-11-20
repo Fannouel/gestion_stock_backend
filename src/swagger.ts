@@ -22,12 +22,32 @@ const options = {
         },
       },
       schemas:{
+        Entreprise:{
+          type: 'object',
+          properties:{
+            id: {type:'integer'},
+            nom: { type: 'string' },
+            email: { type: 'string' },
+            activite:{type:'string'},
+            ref: { type: 'string' },
+          }
+        },
+        PostEntreprise:{
+          type: 'object',
+          properties:{
+            nom: { type: 'string' },
+            email: { type: 'string' },
+            activite:{type:'string'},
+            ref: { type: 'string' },
+          }
+        },
         User: {
           type: 'object',
           properties: {
             id: { type: 'integer' },
             nom: { type: 'string' },
             email: { type: 'string' },
+            mdp: {type: 'string'},
             idProfession : { type: 'integer'}
           }
         },
@@ -37,7 +57,9 @@ const options = {
           properties: {
             nom: { type: 'string' },
             email: { type: 'string' },
-            role: { type: 'string' }
+            role: { type: 'string' },
+            idProfession: {type: 'integer'},
+            mdp: {type: 'string'}
           }
         },
         Profession: {
@@ -45,15 +67,17 @@ const options = {
           properties: {
             id: { type: 'integer' },
             poste: { type: 'string' },
-            salaire: { type: 'integer' }
+            salaire: { type: 'integer' },
+            idEntreprise: {type: 'integer'}
           }
         },
         ProfessionPost: {
           type: 'object',
-          required: ['poste', 'salaire'],
+          required: ['poste', 'salaire','idEntreprise'],
           properties: {
             poste: { type: 'string' },
-            salaire: { type: 'integer' }
+            salaire: { type: 'integer' },
+            idEntreprise: {type: 'integer'}
           }
         },
         Vente: {
@@ -78,19 +102,51 @@ const options = {
         },
         CommandePost: {
           type: 'object',
-          required: ['client', 'produits'],
+          required: ['idProduit','quantite',"client","datePaiement"],
           properties: {
-            client: { type: 'string' },
-            produits: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  produitId: { type: 'integer' },
-                  quantite: { type: 'integer' }
-                }
+            idProduit:{type:"number"},
+            quantite:{type:"number"},
+            client: { 
+              type: 'object',
+              required: ['email'],
+              properties:{
+                nom:{type:"string"},
+                email:{type:"string"},
+                telephone:{type:"string"}
               }
-            }
+            },
+            datePaiement:{type:"string"}
+          }
+        },
+        Authentications:{
+          type: 'object',
+          properties:{
+            id:{type:'number'},
+            idUser:{type:'number'},
+            ipAdress:{type:'string'},
+            userAgent:{type:'String'},
+            loginAt:{type:'Date'},
+            logoutAt:{type:'Date'},
+            token:{type:'string'},
+            success:{type:'Boolean'}
+          }
+        },
+        PostOffre:{
+          type:'object',
+          required:['duree','montant','services'],
+          properties:{
+            duree:{type: 'string',enum:['MENSUELLE',"ANNUELLE"]},
+            montant:{type:"number"},
+            services:{type:"string"}
+          }
+        },
+        Offre:{
+          type:'object',
+          properties:{
+            duree:{type: 'string',enum:['MENSUELLE',"ANNUELLE"]},
+            montant:{type:"number"},
+            services:{type:"string"},
+            id:{type:"number"}
           }
         }
       }
@@ -100,8 +156,8 @@ const options = {
   // Chemins EXACTS vers tes routes
   apis: [
     './src/router/*.route.ts',   
-    './src/router/**/*.route.ts',        // Tes routes
-    './src/routes/*.ts',                // Si tu as d'autres
+    './src/router/**/*.route.ts',        
+    './src/routes/*.ts',             
   ],
 };
 

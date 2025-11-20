@@ -14,16 +14,104 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model CompanyMailer{
+  id  Int   @id   @default(autoincrement())
+  email   String  @unique
+  password  String
+
+  entreprise  Entreprise  @relation(fields: [email],references: [email])
+  @@index([email])
+  @@map("companymailer")
+}
+
+model Entreprise{
+  id  Int   @id   @default(autoincrement())
+  nom String
+  email String  @unique
+  ref   String
+  activite String
+
+  clients Client[]
+  professions Profession[]
+  produits Produit[]
+
+  @@map("entreprises")
+  @@index([email])
+  companyMailers CompanyMailer[]
+  abonnements Abonnement[]
+}
+enum DureeAbonnement{
+  MENSUELLE
+  ANNUELLE
+}
+
+model Offre{
+  id  Int  @id  @default(autoincrement())
+  duree DureeAbonnement
+  montant Int
+  services  String 
+
+  @@map("offre")
+  abonnements Abonnement[]
+}
+
+model Abonnement{
+  id  Int   @id @default(autoincrement())
+  reference String @unique
+  idOffre   Int
+  idEntreprise  Int
+  date    DateTime
+  endDate  DateTime
+
+  offre   Offre   @relation(fields: [idOffre],references: [id])
+  entreprise  Entreprise @relation(fields: [idEntreprise],references: [id])
+  @@map("abonnement")
+}
+
+enum Role {
+  SUPERADMIN
+  ADMIN
+  USER
+}
+
 model Utilisateur {
   id        Int       @id @default(autoincrement())
   nom       String
   email     String    @unique
   mdp       String
+  role      Role
   idProfession  Int
   
   profession  Profession @relation(fields: [idProfession],references: [id])
-  @@map("utilisateurs")
   pointages Pointage[]
+  activities Activities[]
+
+  @@map("utilisateurs")
+  authentications Authentications[]
+  conges Conge[]
+}
+
+model Conge{
+  id    Int @id @default(autoincrement())
+  idUser  Int
+  dateDebut DateTime
+  dateFin DateTime
+
+  utilisateur Utilisateur @relation(fields: [idUser],references: [id])
+  @@map("conge")
+}
+
+model Client{
+  id  Int @id @default(autoincrement())
+  nom  String
+  email String @unique
+  telephone String
+  idEntreprise Int
+
+  entreprise  Entreprise @relation(fields: [idEntreprise],references: [id])
+  commandes Commande[]
+  
+  @@map("clients")
 }
 
 model Produit {
@@ -34,20 +122,40 @@ model Produit {
   prixVente   Int       @default(0)
   type        String    // ex: "électronique", "alimentaire", etc.
   quantite    Int       @default(0) // stock actuel
-  transactions Transaction[]
+  idEntreprise Int
 
-  @@map("produits")
+  entreprise  Entreprise @relation(fields: [idEntreprise],references: [id])
+  transactions Transaction[]
   commandes Commande[]
+  @@map("produits")
 }
 
 model Commande{
   id  Int   @id @default(autoincrement())
   idProduit Int
+  idClient  Int
   quantite  Int
   valide  Boolean
   date  DateTime @default(now())
+  datePaiement  DateTime
 
   produit Produit @relation(fields: [idProduit],references: [id])
+  client  Client  @relation(fields: [idClient],references: [id])
+  
+  @@map("commandes")
+  factures Facture[]
+}
+
+model Facture{
+  id  Int   @id   @default(autoincrement())
+  numero String @unique
+  idCommande  Int
+  datePaiement  DateTime
+  payed   Boolean
+  retard  Boolean
+
+  commande  Commande  @relation(fields: [idCommande],references: [id])
+  @@map("facture")
 }
 
 model Transaction {
@@ -77,15 +185,92 @@ model Pointage {
   id  Int   @id @default(autoincrement())
   in  DateTime
   out DateTime
+  duration Int @default(0)
   idUser  Int
 
   utilisateur Utilisateur @relation(fields: [idUser],references: [id])
+  
+  @@map("pointages")
 }
 
 model Profession {
   id  Int   @id @default(autoincrement())
   poste String
   salaire Int
+  idEntreprise  Int
 
   utilisateurs Utilisateur[]
+  entreprise  Entreprise @relation(fields: [idEntreprise],references: [id])
+  @@map("professions")
+}
+
+//  Securité et traçabilité
+
+model Activities{
+  id  Int @id @default(autoincrement())
+  idUser  Int
+  action   String
+  date    DateTime
+  superAdmin  Boolean
+
+  user  Utilisateur @relation(fields: [idUser], references: [id])
+  @@map("activites")
+  archives Archives[]
+}
+
+enum DataType{
+  USER
+  PROFESSION
+  PRODUCT
+  TRANSACTION
+  COMMAND
+}
+
+model Archives{
+  id    Int   @id @default(autoincrement())
+  idActivity  Int
+  dataType  DataType
+  data  String
+  date  DateTime
+  expiration  DateTime
+
+
+  activite Activities @relation(fields: [idActivity],references: [id])
+  @@map("archives")
+}
+
+model Authentications{
+  id  Int @id @default(autoincrement())
+  idUser  Int
+
+  ipAddress   String?
+  userAgent   String?
+  loginAt     DateTime  @default(now())
+  logoutAt    DateTime?
+  token       String?  
+  success     Boolean   @default(true)
+
+  user  Utilisateur @relation(fields: [idUser],references: [id])
+  @@map("authentications")
+}
+
+model BlackListedTokens{
+  id  Int @id @default(autoincrement())
+  token String
+  expired DateTime
+
+  @@map("blacklist")
+}
+
+model PasswordReset{
+  id        Int      @id @default(autoincrement())
+  email     String
+  code      String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([email])
+  @@index([code])
+  @@map("passwordreset")
 }

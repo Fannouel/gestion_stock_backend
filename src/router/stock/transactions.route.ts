@@ -1,13 +1,14 @@
 // routes/transaction.routes.ts
 import express from "express";
 import { TransactionController } from "../../controller/stock/transactionsController.ts";
+import { adminOnly, authMiddleware } from "../../Middlewares/AuthMiddleware.ts";
 
 const TransactionRouter = express.Router();
 
 // CREATE
 /**
  * @swagger
- * /stock/mouvement:
+ * /stock/mouvement/:
  *   post:
  *     summary: Enregister une transaction de produit
  *     tags: [Stock - Mouvement]
@@ -23,9 +24,9 @@ const TransactionRouter = express.Router();
  *       201:
  *         description: Mouvement de stock créé
  */
-TransactionRouter.post("/", async (req, res) => {
+TransactionRouter.post("/",authMiddleware, async (req, res) => {
   try {
-    const transaction = await TransactionController.create(req.body);
+    const transaction = await TransactionController.create(req.body,req.currentUser!);
     res.status(201).json(transaction);
   } catch (error: any) {
     res.status(400).json({ error: error.message });
@@ -35,21 +36,29 @@ TransactionRouter.post("/", async (req, res) => {
 // READ ALL
 /**
  * @swagger
- * /stock/mouvement:
+ * /stock/mouvement/company/{id}:
  *   get:
  *     summary: Liste toutes les transactions de produit
  *     tags: [Stock - Mouvement]
  *     security:
  *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
  *     responses:
  *       200:
  *         description: Liste des transactions
 
  */
-TransactionRouter.get("/", async (req, res) => {
-  const filters = req.query as any;
-  const transactions = await TransactionController.findAll(filters);
-  res.json(transactions);
+TransactionRouter.get("/company/:id", async (req, res) => {
+  const {id} = req.params
+  if(!isNaN(parseInt(id!))){
+    const transactions = await TransactionController.findAll(parseInt(id!));
+    res.json(transactions);
+  }
 });
 
 // READ ONE
@@ -60,22 +69,31 @@ TransactionRouter.get("/:id", async (req, res) => {
 });
 
 // UPDATE
-TransactionRouter.patch("/:id", async (req, res) => {
-  try {
-    const transaction = await TransactionController.update(parseInt(req.params.id), req.body);
-    res.json(transaction);
-  } catch (error: any) {
-    res.status(400).json({ error: error.message });
+TransactionRouter.patch("/:id",authMiddleware, async (req, res) => {
+  const {id} = req.params
+  if(!isNaN(parseInt(id!))){
+    try {
+      const transaction = await TransactionController.update(parseInt(id!), req.body,req.currentUser!);
+      res.json(transaction);
+    } catch (error: any) {
+      res.status(400).json({ error: error.message });
+    }
+  }else{
+    res.status(400).send({errorMessage:"The parameter id must be a number."})
   }
 });
 
 // DELETE
-TransactionRouter.delete("/:id", async (req, res) => {
-  try {
-    const transaction = await TransactionController.delete(parseInt(req.params.id));
-    res.json({ message: "Supprimée avec succès", transaction });
-  } catch (error: any) {
-    res.status(400).json({ error: error.message });
+TransactionRouter.delete("/:id",authMiddleware,adminOnly,async (req, res) => {
+  if(!isNaN(parseInt(req.params.id!))){
+    try {
+      const transaction = await TransactionController.delete(parseInt(req.params.id!),req.currentUser!);
+      res.json({ message: "Supprimée avec succès", transaction });
+    } catch (error: any) {
+      res.status(400).json({ error: error.message });
+    }
+  }else{
+    res.status(400).send({errorMessage:"The parameter id must be a number."})
   }
 });
 

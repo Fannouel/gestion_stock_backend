@@ -2,6 +2,7 @@
 import { Router, type Request, type Response } from "express";
 import VenteController from "../../controller/vente/VenteController.ts";
 import CommandeController from "../../controller/vente/CommandeController.ts";
+import { authAdmin, authMiddleware } from "../../Middlewares/AuthMiddleware.ts";
 
 const commandeRouter = Router();
 
@@ -10,15 +11,15 @@ const commandeRouter = Router();
  * /vente/commande:
  *   get:
  *     summary: Liste toutes les commandes
- *     tags: [Ventes - Commandes]
+ *     tags: [Ventes]
  *     security:
  *       - bearerAuth: []
  *     responses:
  *       200:
  *         description: Liste des commandes
  */
-commandeRouter.get('/', async (req: Request, res: Response) => {
-  const commande = await CommandeController.commandes();
+commandeRouter.get('/',authMiddleware, async (req: Request, res: Response) => {
+  const commande = await CommandeController.commandes(req.currentUser!);
   res.status(200).json(commande);
 });
 
@@ -27,7 +28,7 @@ commandeRouter.get('/', async (req: Request, res: Response) => {
  * /vente/commande:
  *   post:
  *     summary: Créer une commande
- *     tags: [Ventes - Commandes]
+ *     tags: [Ventes]
  *     security:
  *       - bearerAuth: []
  *     requestBody:
@@ -40,8 +41,8 @@ commandeRouter.get('/', async (req: Request, res: Response) => {
  *       200:
  *         description: Commande créée
  */
-commandeRouter.post('/', async (req: Request, res: Response) => {
-  const commande = await CommandeController.create(req.body);
+commandeRouter.post('/', authMiddleware, async (req: Request, res: Response) => {
+  const commande = await CommandeController.create(req.body,req.currentUser!);
   res.status(200).json(commande);
 });
 
@@ -50,7 +51,7 @@ commandeRouter.post('/', async (req: Request, res: Response) => {
  * /vente/commande/{id}:
  *   put:
  *     summary: Mettre à jour une commande
- *     tags: [Ventes - Commandes]
+ *     tags: [Ventes]
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -69,10 +70,10 @@ commandeRouter.post('/', async (req: Request, res: Response) => {
  *       201:
  *         description: Mise à jour OK
  */
-commandeRouter.put('/:id', async (req: Request, res: Response) => {
+commandeRouter.put('/:id', authMiddleware, async (req: Request, res: Response) => {
   const { id } = req.params;
   if (!isNaN(parseInt(id!))) {
-    const commande = await CommandeController.update(parseInt(id!), req.body);
+    const commande = await CommandeController.update(parseInt(id!), req.body,req.currentUser!);
     res.status(201).json(commande);
   } else {
     res.status(400).json({ error: "Parameter id must be a number" });
@@ -84,7 +85,7 @@ commandeRouter.put('/:id', async (req: Request, res: Response) => {
  * /vente/commande/{id}:
  *   delete:
  *     summary: Annuler une commande
- *     tags: [Ventes - Commandes]
+ *     tags: [Ventes]
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -97,10 +98,10 @@ commandeRouter.put('/:id', async (req: Request, res: Response) => {
  *       201:
  *         description: Commande annulée
  */
-commandeRouter.delete('/:id', async (req: Request, res: Response) => {
+commandeRouter.delete('/:id', authAdmin,async (req: Request, res: Response) => {
   const { id } = req.params;
   if (!isNaN(parseInt(id!))) {
-    const commande = await CommandeController.cancel(parseInt(id!));
+    const commande = await CommandeController.cancel(parseInt(id!),req.currentUser!);
     res.status(201).json(commande);
   } else {
     res.status(400).json({ error: "Parameter id must be a number" });
@@ -112,7 +113,7 @@ commandeRouter.delete('/:id', async (req: Request, res: Response) => {
  * /vente/commande/valid/{id}:
  *   get:
  *     summary: Valider une commande
- *     tags: [Ventes - Commandes]
+ *     tags: [Ventes]
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -125,10 +126,10 @@ commandeRouter.delete('/:id', async (req: Request, res: Response) => {
  *       201:
  *         description: Commande validée
  */
-commandeRouter.get('/valid/:id', async (req: Request, res: Response) => {
+commandeRouter.get('/valid/:id', authMiddleware, async (req: Request, res: Response) => {
   const { id } = req.params;
   if (!isNaN(parseInt(id!))) {
-    const commande = await CommandeController.valid(parseInt(id!));
+    const commande = await CommandeController.valid(parseInt(id!),req.currentUser!);
     res.status(201).json(commande);
   } else {
     res.status(400).json({ error: "Parameter id must be a number" });

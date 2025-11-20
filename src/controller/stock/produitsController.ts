@@ -1,14 +1,11 @@
 // src/services/produit.service.ts
 import { PrismaClient } from "../../generated/prisma/index.js"; // Importe le client généré
 import type { Produit } from "../../generated/prisma/index.js";
+import type { CurrentUser, OutPutProduit, ProduitCreateInput } from "../../interfaces/interfaces.ts";
+import { save } from "../../utils/Archives/ArchiveSaver.ts";
+import { saveActivity } from "../../utils/History/HistorySaver.ts";
 
-interface ProduitCreateInput {
-  numero: string;
-  nom: string;
-  prix: number;
-  type: string;
-  quantite?: number;
-}
+
 
 export const prisma:PrismaClient = new PrismaClient()
 
@@ -26,12 +23,10 @@ export class ProduitController {
   }
 
   // CREATE
-  static async create(data: ProduitCreateInput): Promise<Produit> {
-    const { numero, nom, prix, type, quantite = 0 } = data;
+  static async create(data: ProduitCreateInput, user: CurrentUser): Promise<Produit> {
+    const { numero, nom, prix, type, quantite = 0 ,idEntreprise} = data;
 
-    console.log(data)
-
-    return await prisma.produit.create({
+    const newProduct = await prisma.produit.create({
       data: {
         numero,
         nom,
@@ -39,22 +34,45 @@ export class ProduitController {
         prixVente:0,
         type,
         quantite,
+        idEntreprise
       },
     });
+
+    await saveActivity({
+      idUser: user.userId,
+      action: JSON.stringify({type:"Ajout de produit",data:{...newProduct}}),
+    });
+
+    return newProduct
   }
 
   // READ ALL
-  static async findAll(): Promise<Produit[]> {
+  static async findAll(id:number): Promise<OutPutProduit[]> {
     return await prisma.produit.findMany({
+      where:{idEntreprise:id},
       orderBy: { id: 'desc' },
+      select:{
+        nom:true,
+        numero:true,
+        prixAchat:true,
+        prixVente:true,
+        quantite:true,
+        type:true
+      }
     });
   }
 
   // READ ONE
-  static async findById(id: number): Promise<Produit | null> {
+  static async findById(id: number): Promise<OutPutProduit | null> {
     return await prisma.produit.findUnique({
       where: { id },
-      include: {
+      select:{
+        nom:true,
+        numero:true,
+        prixAchat:true,
+        prixVente:true,
+        quantite:true,
+        type:true,
         transactions: {
           orderBy: { date: 'desc' },
           take: 5
@@ -63,20 +81,28 @@ export class ProduitController {
           orderBy:{date: 'desc'},
           take: 5
         }
-      },
+      }
     });
   }
 
   // UPDATE
-  static async update(id: number, data: Partial<ProduitCreateInput>): Promise<Produit> {
-    return await prisma.produit.update({
+  static async update(id: number, data: Partial<ProduitCreateInput>, user:CurrentUser): Promise<Produit> {
+
+    const updatedProduct = await prisma.produit.update({
       where: { id },
       data,
     });
+
+    await saveActivity({
+      idUser: user.userId,
+      action: JSON.stringify({type:"Modification de produit",data:{...updatedProduct}}),
+    });
+
+    return updatedProduct
   }
 
   // AJOUTER PRIX DE VENTE
-  static async addSoldPrice(id:number,price:number):Promise<Produit> {
+  static async addSoldPrice(id:number,price:number,user:CurrentUser):Promise<Produit> {
     let produit = await prisma.produit.findUnique(
       {
         where:{
@@ -87,7 +113,7 @@ export class ProduitController {
 
     if(!isNaN(produit!.id)){
       produit!.prixVente = price
-      return await prisma.produit.update(
+      const updatedProduct = await prisma.produit.update(
         {
           where:{
             id
@@ -95,6 +121,13 @@ export class ProduitController {
           data: produit!
         }
       )
+
+      await saveActivity({
+        idUser: user.userId,
+        action: JSON.stringify({type:"Ajout prix de vente",data:{...updatedProduct}}),
+      });
+
+      return updatedProduct
     }
 
     throw Error ("Erreur lors de l'ajout de prix de vente")
@@ -102,12 +135,26 @@ export class ProduitController {
   }
 
   // DELETE
-  static async delete(id: number): Promise<Produit> {
+  static async delete(id: number,user:CurrentUser): Promise<Produit> {
+
     const count = await prisma.transaction.count({ where: { produitId: id } });
     if (count > 0) {
       throw new Error("Impossible de supprimer un produit avec des transactions");
     }
+    
+    const deletedProduct =  await prisma.produit.delete({ where: { id } });
 
-    return await prisma.produit.delete({ where: { id } });
+    const activity = await saveActivity({
+      idUser: user.userId,
+      action: JSON.stringify({type:"Ajout prix de vente",data:{...deletedProduct}}),
+    });
+
+    await save({
+      idActivity: activity?.id!,
+      dataType:"PRODUCT",
+      data: JSON.stringify(deletedProduct)
+    })
+
+    return deletedProduct
   }
 }

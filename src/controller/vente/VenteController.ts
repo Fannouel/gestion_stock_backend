@@ -1,19 +1,16 @@
 import { PrismaClient } from "../../generated/prisma/index.js";
 import { type Request, type Response } from "express";
 import type { Commande, Produit, Transaction } from "../../generated/prisma/index.js";
+import type { StatSales } from "../../interfaces/interfaces.ts";
 
 const prisma:PrismaClient = new PrismaClient()
 
-interface Stats{
-    chiffreAffaire : number,
-    vente : number,
-    stock : number
-}
+
 
 export default class VenteController{
-    static async bilan():Promise<Stats>{
+    static async bilan():Promise<StatSales>{
 
-        let stats:Stats = {
+        let stats:StatSales = {
             chiffreAffaire : 0,
             vente : 0,
             stock : 0
@@ -30,6 +27,7 @@ export default class VenteController{
         })
 
         const stock = (await prisma.produit.findMany()).filter(p=>p.prixVente>0)
+        // const stock = await prisma.produit.findMany()
 
         stock.map(s=>{
             stats.stock += (s.prixVente * s.quantite)
