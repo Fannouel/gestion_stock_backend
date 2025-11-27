@@ -140,32 +140,66 @@ export default class CommandeController{
         return validatedCommand
     }
 
-    static async pay(id:number,user:CurrentUser){
-        const commande = await prisma.commande.findUnique({where:{id},include:{produit:true}})
+    static async pay(id: number, user: CurrentUser) {
+        const commande = await prisma.commande.findUnique({
+            where: { id },
+            include: {
+            produit: true,
+            factures: true,
+            },
+        });
 
-        const produit = commande?.produit
-        const qte = commande!.quantite
-        const pu = (produit!.prixVente===0) ? produit!.prixAchat : produit!.prixVente
+        if (!commande) throw new Error("Commande non trouvée");
+        if (commande.valide) throw new Error("Cette commande est déjà validée");
 
-        TransactionController.create({produitId:produit!.id,type:"SORTIE",quantite:qte,prixUnitaire:pu},user)
+        const produit = commande.produit;
+        const quantite = commande.quantite;
+        const prixUnitaire = produit.prixVente > 0 ? produit.prixVente : produit.prixAchat;
 
-        const validatedCommand = await prisma.commande.update(
+        // 1. Créer la sortie de stock
+        await TransactionController.create(
             {
-                data:{
-                    valide:true
-                },
-                where:{
-                    id
-                }
-            }
-        )
+            produitId: produit.id,
+            type: "SORTIE",
+            quantite,
+            prixUnitaire,
+            },
+            user
+        );
 
+        // 2. Valider la commande
+        await prisma.commande.update({
+            where: { id },
+            data: { valide: true },
+        });
+
+        // 3. Marquer la facture comme payée + date de paiement réelle
+        const facture = commande.factures[0];
+        if (!facture) throw new Error("Aucune facture associée");
+
+        await prisma.facture.update({
+            where: { id: facture.id },
+            data: {
+            payed: true,
+            datePaiement: new Date(), // ← Date réelle du paiement
+            retard: false,
+            },
+        });
+
+        // 4. Historique
         await saveActivity({
-            idUser:user.userId,
-            action: JSON.stringify({type:"Validation de commande",data:validatedCommand})
-        })
+            idUser: user.userId,
+            action: JSON.stringify({
+            type: "Paiement et validation de commande",
+            data: { commandeId: id, montant: quantite * prixUnitaire },
+            }),
+        });
 
-        return validatedCommand
+        // Retourner la commande mise à jour
+        return await prisma.commande.findUnique({
+            where: { id },
+            include: { produit: true, client: true, factures: true },
+        });
     }
 
     static async cancel(id:number, user:CurrentUser):Promise<Commande>{

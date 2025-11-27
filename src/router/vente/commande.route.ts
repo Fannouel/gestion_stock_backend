@@ -80,7 +80,46 @@ commandeRouter.post('/', authMiddleware, async (req: Request, res: Response) => 
 
 /**
  * @swagger
- * /vente/commande/{id}:
+ * /vente/commande/pay/{id}:
+ *   get:
+ *     summary: Marquer une commande comme payée (valide + paye la facture)
+ *     description: Valide la commande, sort le stock et marque la facture comme payée
+ *     tags: [Ventes]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Commande marquée comme payée avec succès
+ *       400:
+ *         description: ID invalide
+ *       404:
+ *         description: Commande non trouvée
+ */
+commandeRouter.get('/pay/:id', authMiddleware, async (req: Request, res: Response) => {
+  const { id } = req.params;
+
+  if (!id || isNaN(parseInt(id))) {
+    return res.status(400).json({ error: "L'ID de la commande est requis et doit être un nombre" });
+  }
+
+  try {
+    const commande = await CommandeController.pay(parseInt(id), req.currentUser!);
+    res.status(200).json(commande);
+  } catch (error: any) {
+    console.error("Erreur paiement commande:", error.message);
+    res.status(400).json({ message: error.message || "Impossible de marquer comme payée" });
+  }
+});
+
+/**
+ * @swagger
+ * /vente/commande/id/{id}:
  *   put:
  *     summary: Mettre à jour une commande
  *     tags: [Ventes]
