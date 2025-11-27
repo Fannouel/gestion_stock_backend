@@ -15,9 +15,11 @@ export const getAllUsers = async (user: CurrentUser): Promise<User[]> => {
             role: true,
             profession: {
                 select: {
-                    poste: true
+                    poste: true,
+                    salaire:true
                 }
-            }
+            },
+            conges:true
         },
         where: {
             profession: {
@@ -28,12 +30,14 @@ export const getAllUsers = async (user: CurrentUser): Promise<User[]> => {
     })
 }
 
-export const getUserById = async (id: number): Promise<User> => {
+export const getUserById = async (id: number, user:CurrentUser): Promise<User> => {
     return await prisma.utilisateur.findUniqueOrThrow({
-        where: { id },
+        where: { id,profession:{idEntreprise:user.idEntreprise} },
         select: {
             nom: true,
-            email: true
+            email: true,
+            profession:true,
+            activities:true
         }
     });
 }

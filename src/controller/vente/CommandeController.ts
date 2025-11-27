@@ -1,4 +1,3 @@
-import { date } from "express-openapi-validator/dist/framework/base.serdes.js";
 import { PrismaClient, type Commande } from "../../generated/prisma/index.js";
 import { TransactionController } from "../stock/transactionsController.ts";
 import type { CurrentUser, NewCommande } from "../../interfaces/interfaces.ts";
@@ -9,6 +8,19 @@ import { isBefore } from "date-fns";
 const prisma:PrismaClient = new PrismaClient()
 
 export default class CommandeController{
+
+    static async commandeById(id:number,user:CurrentUser){
+        return await prisma.commande.findUnique({
+            where: {
+                id
+            },
+            include:{
+                produit:true,
+                client:true,
+                factures:true
+            }
+        })
+    }
     static async commandes(user:CurrentUser): Promise<Commande[]>{
         return await prisma.commande.findMany({
             where:{
@@ -17,7 +29,9 @@ export default class CommandeController{
                 }
             },
             include:{
-                factures:true
+                produit: true,
+                factures:true,
+                client: true
             }
         })
     }
@@ -28,7 +42,7 @@ export default class CommandeController{
 
         const clientCommand = await this.resolveClient(client,user.idEntreprise)
 
-        if(isBefore(new Date(datePaiement), new Date())){
+        if(isBefore(new Date(datePaiement),new Date())){
             throw new Error("La date de paiement ne doit pas être au passé.")
         }
 
@@ -99,6 +113,34 @@ export default class CommandeController{
     }
 
     static async valid(id:number,user:CurrentUser){
+        const commande = await prisma.commande.findUnique({where:{id},include:{produit:true}})
+
+        const produit = commande?.produit
+        const qte = commande!.quantite
+        const pu = (produit!.prixVente===0) ? produit!.prixAchat : produit!.prixVente
+
+        TransactionController.create({produitId:produit!.id,type:"SORTIE",quantite:qte,prixUnitaire:pu},user)
+
+        const validatedCommand = await prisma.commande.update(
+            {
+                data:{
+                    valide:true
+                },
+                where:{
+                    id
+                }
+            }
+        )
+
+        await saveActivity({
+            idUser:user.userId,
+            action: JSON.stringify({type:"Validation de commande",data:validatedCommand})
+        })
+
+        return validatedCommand
+    }
+
+    static async pay(id:number,user:CurrentUser){
         const commande = await prisma.commande.findUnique({where:{id},include:{produit:true}})
 
         const produit = commande?.produit

@@ -1,109 +1,172 @@
+// src/routes/financeRouter.ts
 import { Router, type Request, type Response } from "express";
 import FinanceController from "../controller/finance/FinanceController.ts";
-import { authAdmin, authMiddleware } from "../Middlewares/AuthMiddleware.ts";
+import { authMiddleware } from "../Middlewares/AuthMiddleware.ts";
 
-const financeRouter:Router = Router()
+const financeRouter: Router = Router();
 
 /**
  * @swagger
- * /finance/bilan:
+ * /finance/bilan/hebdo:
  *   get:
- *     summary: Bilan financière
+ *     summary: Bilan hebdomadaire (semaine en cours vs semaine précédente)
  *     tags: [Finance]
  *     security:
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: Bilan financière
+ *         description: Bilan hebdomadaire avec comparaison
  *         content:
  *           application/json:
  *             schema:
  *               type: object
  *               properties:
- *                  revenus:
- *                      type: number
- *                  depense:
+ *                 current:
+ *                   type: object
+ *                   properties:
+ *                     periode:
+ *                       type: string
+ *                       example: "10 - 16 nov. 2025"
+ *                     chiffreAffaires:
  *                       type: number
- *                  variation:
- *                        type: string
+ *                     coutVentes:
+ *                       type: number
+ *                     margeBrute:
+ *                       type: number
+ *                     margePourcentage:
+ *                       type: string
+ *                       example: "68.5%"
+ *                 previous:
+ *                   type: object
+ *                   properties:
+ *                     periode:
+ *                       type: string
+ *                     chiffreAffaires:
+ *                       type: number
+ *                     coutVentes:
+ *                       type: number
+ *                     margeBrute:
+ *                       type: number
+ *                     margePourcentage:
+ *                       type: string
+ *                 variation:
+ *                   type: object
+ *                   properties:
+ *                     ca:
+ *                       type: string
+ *                       example: "+23.5%"
+ *                     cout:
+ *                       type: string
+ *                     marge:
+ *                       type: string
  */
-financeRouter.get('/bilan',authMiddleware, async (req:Request,res:Response)=>{
-    const bilan = await FinanceController.bilanComplet(req.currentUser!)
-    res.status(200).json(bilan)
-})
-
+financeRouter.get("/bilan/hebdo", authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const bilan = await FinanceController.getBilanHebdomadaire(req.currentUser!);
+    res.status(200).json(bilan);
+  } catch (error: any) {
+    res.status(500).json({ message: "Erreur lors du calcul du bilan hebdomadaire", error: error.message });
+  }
+});
 
 /**
  * @swagger
- * /finance/revenus/week:
+ * /finance/bilan/mensuel:
  *   get:
- *     summary: Revenus hebdomadaire
+ *     summary: Bilan mensuel (mois en cours vs mois précédent)
  *     tags: [Finance]
  *     security:
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: Revenus hebdomadaire
+ *         description: Bilan mensuel avec comparaison
  *         content:
  *           application/json:
  *             schema:
- *               type: object
- *               properties:
-*                  lastWeekStats:
-*                      type: object
-*                      properties:
-*                          semaine: 
-*                              type: string
-*                          revenus:
-*                              type: number
-*                          depense:
-*                              type: number
-*                  actualWeekStats:
-*                      type: object
-*                      properties:
-*                           semaine: 
-*                              type: string
-*                           revenus:
-*                               type: number
-*                           depense:
-*                               type: number
+ *               $ref: '#/components/schemas/BilanResponse'
  */
-financeRouter.get('/revenus/week',authMiddleware, async (req:Request,res:Response)=>{
-    const wr = await FinanceController.weeklyRevenue(req.currentUser!)
-    res.status(200).json(wr)
-})
+financeRouter.get("/bilan/mensuel", authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const bilan = await FinanceController.getBilanMensuel(req.currentUser!);
+    res.status(200).json(bilan);
+  } catch (error: any) {
+    res.status(500).json({ message: "Erreur lors du calcul du bilan mensuel", error: error.message });
+  }
+});
 
 /**
  * @swagger
- * /finance/evolution/mois:
+ * /finance/bilan/annuel:
  *   get:
- *     summary: Evolution mensuelle
+ *     summary: Bilan annuel (année en cours vs année précédente)
  *     tags: [Finance]
  *     security:
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: Evolution mensuelle
+ *         description: Bilan annuel avec comparaison
  *         content:
  *           application/json:
  *             schema:
- *               type: array
- *               items:
- *                 type: object
- *                 properties:
- *                    mois:
- *                      type: string
- *                    chiffreAffaires:
- *                      type: number
- *                    coutVentes:
- *                      type: number
- *                    marge:
- *                      type: number
- * 
+ *               $ref: '#/components/schemas/BilanResponse'
  */
-financeRouter.get('/evolution/mois',authMiddleware, async (req:Request,res:Response)=>{
-    const wr = await FinanceController.evolutionMensuelle(req.currentUser!)
-    res.status(200).json(wr)
-})
+financeRouter.get("/bilan/annuel", authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const bilan = await FinanceController.getBilanAnnuel(req.currentUser!);
+    res.status(200).json(bilan);
+  } catch (error: any) {
+    res.status(500).json({ message: "Erreur lors du calcul du bilan annuel", error: error.message });
+  }
+});
 
-export default financeRouter
+/**
+ * @swagger
+ * components:
+ *   schemas:
+ *     BilanResponse:
+ *       type: object
+ *       properties:
+ *         current:
+ *           type: object
+ *           properties:
+ *             periode:
+ *               type: string
+ *             chiffreAffaires:
+ *               type: number
+ *             coutVentes:
+ *               type: number
+ *             margeBrute:
+ *               type: number
+ *             margePourcentage:
+ *               type: string
+ *         previous:
+ *           type: object
+ *           properties:
+ *             periode:
+ *               type: string
+ *             chiffreAffaires:
+ *               type: number
+ *             coutVentes:
+ *               type: number
+ *             margeBrute:
+ *               type: number
+ *             margePourcentage:
+ *               type: string
+ *         variation:
+ *           type: object
+ *           properties:
+ *             ca:
+ *               type: string
+ *             cout:
+ *               type: string
+ *             marge:
+ *               type: string
+ */
+
+// Optionnel : garder l'ancienne route pour compatibilité (redirection)
+financeRouter.get("/revenus/week", authMiddleware, async (req: Request, res: Response) => {
+  const bilan = await FinanceController.getBilanHebdomadaire(req.currentUser!);
+  res.status(200).json(bilan);
+});
+
+export default financeRouter;

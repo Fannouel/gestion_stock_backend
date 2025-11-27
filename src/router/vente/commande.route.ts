@@ -25,6 +25,38 @@ commandeRouter.get('/',authMiddleware, async (req: Request, res: Response) => {
 
 /**
  * @swagger
+ * /vente/commande/{id}:
+ *   get:
+ *     summary: Prendre une commande par son id
+ *     tags: [Ventes]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       201:
+ *         description: Produit trouvé
+    *       content:
+    *         application/json:
+    *           schema:
+    *             $ref: '#/components/schemas/CommandePost'
+ */
+commandeRouter.get('/:id',authMiddleware, async (req: Request, res: Response) => {
+  const { id } = req.params;
+  if (!isNaN(parseInt(id!))) {
+    const commande = await CommandeController.commandeById(parseInt(id!),req.currentUser!);
+    res.status(201).json(commande);
+  } else {
+    res.status(400).json({ error: "Parameter id must be a number" });
+  }
+})
+
+/**
+ * @swagger
  * /vente/commande:
  *   post:
  *     summary: Créer une commande

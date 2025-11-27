@@ -61,6 +61,7 @@ const ProduitRouter = express.Router();
  */
 ProduitRouter.post("/",authMiddleware,async (req, res) => {
   try {
+    console.log(req.body)
     const transaction = await ProduitController.create(req.body,req.currentUser!);
     res.status(201).json(transaction);
   } catch (error: any) {
@@ -70,18 +71,12 @@ ProduitRouter.post("/",authMiddleware,async (req, res) => {
 
 /**
  * @swagger
- * /stock/produit/company/{id}:
+ * /stock/produit/:
  *   get:
  *     summary: Liste tous les produits en stock dans l'entreprise identifiée
  *     tags: [Stock - Produits]
  *     security:
  *       - bearerAuth: []
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: integer
  *     responses:
  *       200:
  *         description: Liste des produits en stock
@@ -92,19 +87,14 @@ ProduitRouter.post("/",authMiddleware,async (req, res) => {
  *               items:
  *                 $ref: '#/components/schemas/Produit'
  */
-ProduitRouter.get("/company/:id", async (req: Request, res: Response) => {
-  const {id} = req.params
-  if(!isNaN(parseInt(id!))){
-    const products = await ProduitController.findAll(parseInt(id!));
+ProduitRouter.get("/",authMiddleware,async (req: Request, res: Response) => {
+    const products = await ProduitController.findAll(req.currentUser!);
     res.json(products).status(200);
-  }else{
-      res.status(400).send({"error":"id must be integer."})
-  }
 });
 
 /**
  * @swagger
- * /stock/produit/alerts/company/{id}:
+ * /stock/produit/alerts/:
  *   get:
  *     summary: Liste des produits en alerte (stock épuisé) dans l'entreprise identifiée
  *     tags: [Stock - Produits]
@@ -126,14 +116,9 @@ ProduitRouter.get("/company/:id", async (req: Request, res: Response) => {
  *               items:
  *                 $ref: '#/components/schemas/Produit'
  */
-ProduitRouter.get('/alerts/company/:id', async (req, res) => {
-  const {id} = req.params
-  if(!isNaN(parseInt(id!))){
-    const products = await ProduitController.findEpuisedProducts();
+ProduitRouter.get('/alerts/',authMiddleware, async (req, res) => {
+    const products = await ProduitController.findEpuisedProducts(req.currentUser!);
     res.json(products).status(200);
-  }else{
-      res.status(400).send({"error":"id must be integer."})
-  }
 });
 
 /**

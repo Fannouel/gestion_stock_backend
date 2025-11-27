@@ -12,11 +12,11 @@ export const prisma:PrismaClient = new PrismaClient()
 export class ProduitController {
   
   // LIST EPUISED PRODUCTS
-  static async findEpuisedProducts() {
+  static async findEpuisedProducts(user:CurrentUser) {
     return await prisma.produit.findMany(
       {
         where:{
-          quantite: 0
+          quantite: 0,idEntreprise:user.idEntreprise
         }
       }
     )
@@ -47,11 +47,12 @@ export class ProduitController {
   }
 
   // READ ALL
-  static async findAll(id:number): Promise<OutPutProduit[]> {
+  static async findAll(user:CurrentUser): Promise<OutPutProduit[]> {
     return await prisma.produit.findMany({
-      where:{idEntreprise:id},
+      where:{idEntreprise:user.idEntreprise},
       orderBy: { id: 'desc' },
       select:{
+        id:true,
         nom:true,
         numero:true,
         prixAchat:true,
@@ -89,7 +90,7 @@ export class ProduitController {
   static async update(id: number, data: Partial<ProduitCreateInput>, user:CurrentUser): Promise<Produit> {
 
     const updatedProduct = await prisma.produit.update({
-      where: { id },
+      where: { id , idEntreprise: user.idEntreprise },
       data,
     });
 
