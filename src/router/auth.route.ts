@@ -1,170 +1,328 @@
+// src/router/auth.routes.ts
 import { Router, type Request, type Response } from "express";
 import AuthController from "../controller/Auth/AuthController.ts";
 import { authMiddleware } from "../Middlewares/AuthMiddleware.ts";
 
-const authRouter = Router()
+const authRouter = Router();
+
+/**
+ * @swagger
+ * tags:
+ *   - name: Auth
+ *     description: Authentification et gestion de compte
+ */
+
+/**
+ * @swagger
+ * components:
+ *   schemas:
+ *     User:
+ *       type: object
+ *       properties:
+ *         id:
+ *           type: integer
+ *         nom:
+ *           type: string
+ *         email:
+ *           type: string
+ *         role:
+ *           type: string
+ *           enum: [ADMIN, USER, SUPERADMIN]
+ *         profession:
+ *           type: object
+ *           properties:
+ *             poste:
+ *               type: string
+ *             entreprise:
+ *               type: object
+ *               properties:
+ *                 id:
+ *                   type: integer
+ *                 nom:
+ *                   type: string
+ *
+ *     LoginResponse:
+ *       type: object
+ *       required: [success]
+ *       properties:
+ *         success:
+ *           type: boolean
+ *         data:
+ *           type: object
+ *           properties:
+ *             token:
+ *               type: string
+ *             user:
+ *               $ref: '#/components/schemas/User'
+ *         message:
+ *           type: string
+ *           nullable: true
+ *       examples:
+ *         success:
+ *           summary: Connexion réussie
+ *           value:
+ *             success: true
+ *             data:
+ *               token: "eyJhbGciOiJIUzI1NiIsInR5cCI6..."
+ *               user:
+ *                 id: 1
+ *                 nom: "Jean Dupont"
+ *                 email: "jean@entreprise.com"
+ *                 role: "ADMIN"
+ *                 profession:
+ *                   poste: "Gérant"
+ *                   entreprise:
+ *                     id: 1
+ *                     nom: "Ma Boutique SARL"
+ *         error:
+ *           summary: Échec de connexion
+ *           value:
+ *             success: false
+ *             message: "Adresse email incorrect ou inexistant."
+ *
+ *     ApiResponse:
+ *       type: object
+ *       required: [success]
+ *       properties:
+ *         success:
+ *           type: boolean
+ *         data:
+ *           type: object
+ *           nullable: true
+ *         message:
+ *           type: string
+ *           nullable: true
+ */
 
 /**
  * @swagger
  * /auth/login:
  *   post:
- *     summary: Connexion
+ *     summary: Connexion utilisateur
  *     tags: [Auth]
- *     security:
- *       - bearerAuth: []
  *     requestBody:
- *      required: true
- *      content:
- *        application/json:
- *          schema:
- *            type: object
- *            required:
- *              - email
- *              - password
- *            properties:
- *              email:
- *                type: string
- *              password:
- *                type: string
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - email
+ *               - password
+ *             properties:
+ *               email:
+ *                 type: string
+ *                 format: email
+ *                 example: "jean@entreprise.com"
+ *               password:
+ *                 type: string
+ *                 format: password
+ *                 example: "monMotDePasse123"
  *     responses:
- *       201:
- *         description: Reponse login (info utilisateur + token)
- *       500:
- *         description: Erreur serveur
+ *       200:
+ *         description: Connexion réussie
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/LoginResponse'
+ *       401:
+ *         description: Identifiants incorrects
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/LoginResponse'
  */
-authRouter.post('/login', async (req:Request,res:Response)=>{
-    console.log(req.body)
-    const loginResponse = await AuthController.login(req.body,req)
-    res.status(200).send(loginResponse)
-})
+authRouter.post("/login", async (req: Request, res: Response) => {
+  try {
+    const result = await AuthController.login(req.body, req);
+    res.status(result.success ? 200 : 401).json(result);
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message || "Erreur serveur" });
+  }
+});
 
 /**
  * @swagger
  * /auth/register:
  *   post:
- *     summary: Création d'un compte utilisateur
+ *     summary: Créer un nouvel utilisateur
  *     tags: [Auth]
- *     security:
- *       - bearerAuth: []
  *     requestBody:
- *      required: true
- *      content:
- *        application/json:
- *          schema:
- *            type: object
- *            required:
- *              - nom
- *              - email
- *              - password
- *              - idProfession
- *              - role
- *            properties:
- *              email:
- *                type: string
- *              password:
- *                type: string
- *              nom:
- *                type: string
- *              idProfession:
- *                type: integer
- *              role:
- *                type: string
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - nom
+ *               - email
+ *               - password
+ *               - idProfession
+ *               - role
+ *             properties:
+ *               nom:
+ *                 type: string
+ *                 example: "Marie Curie"
+ *               email:
+ *                 type: string
+ *                 format: email
+ *                 example: "marie@entreprise.com"
+ *               password:
+ *                 type: string
+ *                 format: password
+ *                 minLength: 6
+ *               idProfession:
+ *                 type: integer
+ *                 example: 2
+ *               role:
+ *                 type: string
+ *                 enum: [ADMIN, USER, SUPERADMIN]
+ *                 example: "USER"
  *     responses:
  *       201:
- *         description: Compte utilisateur créé
+ *         description: Utilisateur créé avec succès
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/User'
- *       500:
- *         description: Erreur serveur
+ *               $ref: '#/components/schemas/ApiResponse'
+ *       400:
+ *         description: Email déjà utilisé
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ApiResponse'
  */
-authRouter.post('/register',async (req:Request,res:Response)=>{
-    const registerResponse = await AuthController.register(req.body)
-    res.status(201).send(registerResponse)
-})
-
+authRouter.post("/register", async (req: Request, res: Response) => {
+  try {
+    const result = await AuthController.register(req.body);
+    res.status(result.success ? 201 : 400).json(result);
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message || "Erreur serveur" });
+  }
+});
 
 /**
  * @swagger
  * /auth/logout:
  *   get:
- *     summary: Déconnexion
+ *     summary: Déconnexion (invalidation du token)
  *     tags: [Auth]
  *     security:
  *       - bearerAuth: []
  *     responses:
  *       200:
  *         description: Déconnexion réussie
- *       500:
- *         description: Erreur serveur
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                   example: "Déconnexion réussie"
  */
-authRouter.get('/logout',authMiddleware,async(req:Request,res:Response)=>{
-    const logoutResponse = await AuthController.logout(req.currentUser!)
-    res.status(200).send(logoutResponse)
-})
+authRouter.get("/logout", authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const result = await AuthController.logout(req.currentUser!);
+    res.status(200).json(result);
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
 
 /**
  * @swagger
  * /auth/forgot-password:
  *   post:
- *     summary: Mot de passe oublié
+ *     summary: Demander un lien de réinitialisation de mot de passe
  *     tags: [Auth]
- *     security:
- *       - bearerAuth: []
  *     requestBody:
- *      required: true
- *      content:
- *        application/json:
- *          schema:
- *            type: object
- *            required:
- *              - email
- *            properties:
- *              email:
- *                type: string
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - email
+ *             properties:
+ *               email:
+ *                 type: string
+ *                 format: email
+ *                 example: "jean@entreprise.com"
  *     responses:
  *       200:
- *         description: Confirmation mail envoyé.
- *       500:
- *         description: Erreur serveur
+ *         description: E-mail envoyé (si l'adresse existe)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message:
+ *                   type: string
+ *                   example: "Si l'adresse existe, un e-mail a été envoyé."
  */
-authRouter.post('/forgot-password', async (req:Request,res:Response)=>{
-    const forgotPassword = await AuthController.forgotPassword(req.body,req.currentUser!)
-    res.status(200).send(forgotPassword)
-})
+authRouter.post("/forgot-password", async (req: Request, res: Response) => {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      return res.status(400).json({ success: false, message: "L'email est requis" });
+    }
+    const result = await AuthController.forgotPassword(email, req.currentUser || { userId: 0 } as any);
+    res.status(200).json(result);
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message || "Erreur serveur" });
+  }
+});
 
 /**
  * @swagger
  * /auth/reset-password:
  *   post:
- *     summary: Réinitialiser le mot de passe
+ *     summary: Réinitialiser le mot de passe avec un code
  *     tags: [Auth]
- *     security:
- *       - bearerAuth: []
  *     requestBody:
- *      required: true
- *      content:
- *        application/json:
- *          schema:
- *            type: object
- *            required:
- *              - newPassword
- *              - code
- *            properties:
- *              newPassword:
- *                type: string
- *              code:
- *                type: string
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - code
+ *               - newPassword
+ *             properties:
+ *               code:
+ *                 type: string
+ *                 description: Code reçu par e-mail
+ *                 example: "a1b2c3d4e5f6g7"
+ *               newPassword:
+ *                 type: string
+ *                 format: password
+ *                 minLength: 6
+ *                 example: "nouveauMotDePasse123"
  *     responses:
  *       200:
- *         description: Confirmation mot de passe réinitialisé.
- *       500:
- *         description: Erreur serveur
+ *         description: Mot de passe réinitialisé avec succès
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message:
+ *                   type: string
+ *                   example: "Mot de passe réinitialisé avec succès !"
+ *       400:
+ *         description: Code invalide, expiré ou déjà utilisé
  */
-authRouter.post('/reset-password', async (req:Request,res:Response)=>{
-    const reset = await AuthController.resetPassword(req.body,req.currentUser!)
-    res.status(200).send(reset)
-})
+authRouter.post("/reset-password", async (req: Request, res: Response) => {
+  try {
+    const result = await AuthController.resetPassword(req.body, req.currentUser || { userId: 0 } as any);
+    res.status(200).json({ success: true, message: result.message });
+  } catch (err: any) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
 
-export default authRouter
+export default authRouter;

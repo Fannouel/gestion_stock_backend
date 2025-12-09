@@ -1,5 +1,6 @@
 import { Router , type Response, type Request } from "express";
 import VenteController from "../../controller/vente/VenteController.ts";
+import { authMiddleware } from "../../Middlewares/AuthMiddleware.ts";
 
 const venteVRouter = Router()
 
@@ -21,7 +22,7 @@ const venteVRouter = Router()
  *               items:
  *                 $ref: '#/components/schemas/Vente'
  */
-venteVRouter.get('/',async (req:Request,res:Response)=>{
+venteVRouter.get('/',authMiddleware, async (req:Request,res:Response)=>{
     const ventes = await VenteController.ventes()
     res.status(200).json(ventes)
 })

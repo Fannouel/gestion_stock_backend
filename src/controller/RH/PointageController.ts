@@ -11,7 +11,7 @@ export default class PointageController {
     // Obtenir le début et la fin de la journée
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
-    
+
     const endOfDay = new Date();
     endOfDay.setHours(23, 59, 59, 999);
 
@@ -72,8 +72,8 @@ export default class PointageController {
     }
 
     const finalPointTime = new Date()
-    
-    const duree =  Math.round(
+
+    const duree = Math.round(
       (finalPointTime.getTime() - pointageEnCours.in.getTime()) / (1000 * 60 * 60)
     )
 

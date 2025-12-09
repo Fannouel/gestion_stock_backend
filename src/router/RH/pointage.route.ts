@@ -22,7 +22,7 @@ const pointageRouter = Router()
  *       200:
  *         description: Pointage enregistré
  */
-pointageRouter.get('/in/:id',async (req:Request,res:Response)=>{
+pointageRouter.get('/in/:id',authAdmin, async (req:Request,res:Response)=>{
     const {id} = req.params
     if(!isNaN(parseInt(id!))){
         const pointage = await PointageController.enter(parseInt(id!))
@@ -50,7 +50,7 @@ pointageRouter.get('/in/:id',async (req:Request,res:Response)=>{
  *       200:
  *         description: Sortie enregistrée
  */
-pointageRouter.get('/out/:id',async (req:Request,res:Response)=>{
+pointageRouter.get('/out/:id',authAdmin, async (req:Request,res:Response)=>{
     const {id} = req.params
     const pointage = await PointageController.out(parseInt(id!))
     res.status(200).send(pointage)

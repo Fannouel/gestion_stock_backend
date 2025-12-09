@@ -1,5 +1,5 @@
 import { Router, type Response, type Request } from "express";
-import { superAdmin } from "../../Middlewares/AuthMiddleware.ts";
+import { adminOnly, allAdmin, authAdmin, supAdmin, superAdmin } from "../../Middlewares/AuthMiddleware.ts";
 import OfferController from "../../controller/admin/OffreController.ts";
 
 const offerRouter = Router()
@@ -21,7 +21,7 @@ const offerRouter = Router()
  *               $ref: '#/components/schemas/Offre'
  *            
  */
-offerRouter.get('/',superAdmin,async (req:Request, res: Response)=>{
+offerRouter.get('/',allAdmin,async (req:Request, res: Response)=>{
     const offers = await OfferController.list()
     res.status(200).send(offers)
 })
@@ -35,12 +35,6 @@ offerRouter.get('/',superAdmin,async (req:Request, res: Response)=>{
  *     tags: [SMART BUSINESS Admin]
  *     security:
  *       - bearerAuth: []
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: integer
  *     requestBody:
  *       required: true
  *       content:
@@ -55,7 +49,7 @@ offerRouter.get('/',superAdmin,async (req:Request, res: Response)=>{
  *           schema:
  *               $ref: '#/components/schemas/Offre'
  */
-offerRouter.post('/',superAdmin,async (req:Request, res: Response)=>{
+offerRouter.post('/',supAdmin,async (req:Request, res: Response)=>{
     const newoffer = await OfferController.add(req.body,req.currentUser!)
     res.status(200).send(newoffer)
 })
@@ -89,7 +83,7 @@ offerRouter.post('/',superAdmin,async (req:Request, res: Response)=>{
  *           schema:
  *               $ref: '#/components/schemas/Offre'
  */
-offerRouter.put('/:id',superAdmin,async (req:Request, res: Response)=>{
+offerRouter.put('/:id',supAdmin,async (req:Request, res: Response)=>{
     const {id} = req.params
     if(!isNaN(parseInt(id!))){
         const updatedOffer = await OfferController.update(parseInt(id!),req.body,req.currentUser!)
@@ -122,7 +116,7 @@ offerRouter.put('/:id',superAdmin,async (req:Request, res: Response)=>{
  *           schema:
  *               $ref: '#/components/schemas/Offre'
  */
-offerRouter.delete('/:id',superAdmin,async (req:Request, res: Response)=>{
+offerRouter.delete('/:id',supAdmin,async (req:Request, res: Response)=>{
     const {id} = req.params
     if(!isNaN(parseInt(id!))){
         const deletedOffer = await OfferController.delete(parseInt(id!),req.currentUser!)

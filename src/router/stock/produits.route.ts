@@ -1,15 +1,112 @@
-// routes/transaction.routes.ts
-import express, { type Request, type Response } from "express";
-import { prisma, ProduitController } from "../../controller/stock/produitsController.ts";
-import { adminOnly, authMiddleware } from "../../Middlewares/AuthMiddleware.ts";
+// src/router/stock/produits.route.ts
+import express, { type Request, type Response, type NextFunction } from "express";
+import { ProduitController } from "../../controller/stock/produitsController.ts";
+import { authMiddleware, authAdmin } from "../../Middlewares/AuthMiddleware.ts";
 
 const ProduitRouter = express.Router();
+
+// Middleware de validation de l'ID
+const validateProductId = (req: Request, res: Response, next: NextFunction) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res
+      .status(400)
+      .json({ success: false, message: "L'ID du produit doit être un entier positif valide" });
+  }
+  (req as any).productId = id;
+  next();
+};
+
+/**
+ * @swagger
+ * tags:
+ *   - name: Stock - Produits
+ *     description: Gestion des produits en stock
+ */
+
+/**
+ * @swagger
+ * components:
+ *   schemas:
+ *     Produit:
+ *       type: object
+ *       properties:
+ *         id:
+ *           type: integer
+ *           example: 1
+ *         nom:
+ *           type: string
+ *           example: "Riz parfumé"
+ *         numero:
+ *           type: string
+ *           example: "RIZ-001"
+ *         prixAchat:
+ *           type: number
+ *           example: 75000
+ *         prixVente:
+ *           type: number
+ *           example: 85000
+ *         type:
+ *           type: string
+ *           enum: [alimentaire, boisson, hygiène, autre]
+ *           example: "alimentaire"
+ *         quantite:
+ *           type: integer
+ *           example: 100
+ *         idEntreprise:
+ *           type: integer
+ *           example: 1
+ *       required:
+ *         - id
+ *         - nom
+ *         - numero
+ *         - prixAchat
+ *         - type
+ *         - quantite
+ *         - idEntreprise
+ *
+ *     ApiResponse:
+ *       type: object
+ *       required:
+ *         - success
+ *       properties:
+ *         success:
+ *           type: boolean
+ *           description: Indique si l'opération a réussi
+ *         data:
+ *           $ref: '#/components/schemas/Produit'
+ *           description: Présent uniquement si success = true
+ *         message:
+ *           type: string
+ *           nullable: true
+ *           description: Message d'erreur ou information complémentaire
+ *       examples:
+ *         success:
+ *           summary: Opération réussie
+ *           value:
+ *             success: true
+ *             data:
+ *               id: 1
+ *               nom: "Riz parfumé"
+ *               numero: "RIZ-001"
+ *               prixAchat: 75000
+ *               prixVente: 85000
+ *               type: "alimentaire"
+ *               quantite: 100
+ *               idEntreprise: 1
+ *         error:
+ *           summary: Échec de l'opération
+ *           value:
+ *             success: false
+ *             message: "Solde insuffisant solde: 50000, Achat: 7500000"
+ */
 
 /**
  * @swagger
  * /stock/produit/:
  *   post:
- *     summary: Créer un nouveau produit
+ *     summary: Créer un produit + entrée en stock (déduit du compte)
+ *     description: Crée un produit et enregistre une transaction d'entrée. Déduit le montant total (prix × qty + transport) du solde entreprise.
  *     tags: [Stock - Produits]
  *     security:
  *       - bearerAuth: []
@@ -22,10 +119,9 @@ const ProduitRouter = express.Router();
  *             required:
  *               - nom
  *               - numero
- *               - prixAchat
- *               - prixVente
+ *               - prix
  *               - type
- *               - quantite
+ *               - idEntreprise
  *             properties:
  *               nom:
  *                 type: string
@@ -33,18 +129,24 @@ const ProduitRouter = express.Router();
  *               numero:
  *                 type: string
  *                 example: "RIZ-001"
- *               prixAchat:
- *                 type: integer
+ *               prix:
+ *                 type: number
+ *                 description: Prix d'achat unitaire
  *                 example: 75000
- *               prixVente:
- *                 type: integer
+ *               vente:
+ *                 type: number
+ *                 description: Prix de vente initial (optionnel)
  *                 example: 85000
+ *               transport:
+ *                 type: number
+ *                 description: Frais de transport par unité (optionnel, défaut 0)
+ *                 example: 500
  *               type:
  *                 type: string
  *                 enum: [alimentaire, boisson, hygiène, autre]
- *                 example: "alimentaire"
  *               quantite:
  *                 type: integer
+ *                 description: Quantité entrée en stock (défaut 0)
  *                 example: 100
  *               idEntreprise:
  *                 type: integer
@@ -55,17 +157,20 @@ const ProduitRouter = express.Router();
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Produit'
+ *               $ref: '#/components/schemas/ApiResponse'
  *       400:
- *         description: Erreur de validation
+ *         description: Erreur de validation ou solde insuffisant
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ApiResponse'
  */
-ProduitRouter.post("/",authMiddleware,async (req, res) => {
+ProduitRouter.post("/", authMiddleware, async (req: Request, res: Response) => {
   try {
-    console.log(req.body)
-    const transaction = await ProduitController.create(req.body,req.currentUser!);
-    res.status(201).json(transaction);
-  } catch (error: any) {
-    res.status(400).json({ error: error.message });
+    const result = await ProduitController.create(req.body, req.currentUser!);
+    res.status(result.success ? 201 : 400).json(result);
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message || "Erreur serveur" });
   }
 });
 
@@ -73,13 +178,13 @@ ProduitRouter.post("/",authMiddleware,async (req, res) => {
  * @swagger
  * /stock/produit/:
  *   get:
- *     summary: Liste tous les produits en stock dans l'entreprise identifiée
+ *     summary: Lister tous les produits de l'entreprise
  *     tags: [Stock - Produits]
  *     security:
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: Liste des produits en stock
+ *         description: Liste complète des produits
  *         content:
  *           application/json:
  *             schema:
@@ -87,28 +192,22 @@ ProduitRouter.post("/",authMiddleware,async (req, res) => {
  *               items:
  *                 $ref: '#/components/schemas/Produit'
  */
-ProduitRouter.get("/",authMiddleware,async (req: Request, res: Response) => {
-    const products = await ProduitController.findAll(req.currentUser!);
-    res.json(products).status(200);
+ProduitRouter.get("/", authMiddleware, async (req: Request, res: Response) => {
+  const produits = await ProduitController.findAll(req.currentUser!);
+  res.json(produits);
 });
 
 /**
  * @swagger
- * /stock/produit/alerts/:
+ * /stock/produit/alerts:
  *   get:
- *     summary: Liste des produits en alerte (stock épuisé) dans l'entreprise identifiée
+ *     summary: Produits en rupture de stock (quantité = 0)
  *     tags: [Stock - Produits]
  *     security:
  *       - bearerAuth: []
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: integer
  *     responses:
  *       200:
- *         description: Produits avec stock faible
+ *         description: Liste des produits épuisés
  *         content:
  *           application/json:
  *             schema:
@@ -116,16 +215,16 @@ ProduitRouter.get("/",authMiddleware,async (req: Request, res: Response) => {
  *               items:
  *                 $ref: '#/components/schemas/Produit'
  */
-ProduitRouter.get('/alerts/',authMiddleware, async (req, res) => {
-    const products = await ProduitController.findEpuisedProducts(req.currentUser!);
-    res.json(products).status(200);
+ProduitRouter.get("/alerts", authMiddleware, async (req: Request, res: Response) => {
+  const produits = await ProduitController.findEpuisedProducts(req.currentUser!);
+  res.json(produits);
 });
 
 /**
  * @swagger
- * /stock/produit/id/{id}:
+ * /stock/produit/{id}:
  *   get:
- *     summary: Afficher un produit par son ID
+ *     summary: Récupérer un produit par ID
  *     tags: [Stock - Produits]
  *     security:
  *       - bearerAuth: []
@@ -145,24 +244,31 @@ ProduitRouter.get('/alerts/',authMiddleware, async (req, res) => {
  *               $ref: '#/components/schemas/Produit'
  *       404:
  *         description: Produit non trouvé
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: "Produit non trouvé"
  */
-ProduitRouter.get("/id/:id", async (req, res) => {
-  const {id} = req.params
-  if(!isNaN(parseInt(id!))){
-    const product = await ProduitController.findById(parseInt(id!));
-    if (!product) return res.status(404).json({ error: "Non trouvé" });
-    res.json(product).status(200);
-  }else{
-      res.status(400).send({"error":"id must be integer."})
+ProduitRouter.get("/:id", authMiddleware, validateProductId, async (req: Request, res: Response) => {
+  const produit = await ProduitController.findById((req as any).productId);
+  if (!produit) {
+    return res.status(404).json({ success: false, message: "Produit non trouvé" });
   }
-  
+  res.json(produit);
 });
 
 /**
  * @swagger
  * /stock/produit/{id}:
  *   patch:
- *     summary: Mettre à jour un produit
+ *     summary: Mettre à jour un produit (admin uniquement)
  *     tags: [Stock - Produits]
  *     security:
  *       - bearerAuth: []
@@ -173,7 +279,6 @@ ProduitRouter.get("/id/:id", async (req, res) => {
  *         schema:
  *           type: integer
  *     requestBody:
- *       required: true
  *       content:
  *         application/json:
  *           schema:
@@ -184,11 +289,12 @@ ProduitRouter.get("/id/:id", async (req, res) => {
  *               numero:
  *                 type: string
  *               prixAchat:
- *                 type: integer
+ *                 type: number
  *               prixVente:
- *                 type: integer
+ *                 type: number
  *               type:
  *                 type: string
+ *                 enum: [alimentaire, boisson, hygiène, autre]
  *               quantite:
  *                 type: integer
  *     responses:
@@ -197,32 +303,28 @@ ProduitRouter.get("/id/:id", async (req, res) => {
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Produit'
+ *               $ref: '#/components/schemas/ApiResponse'
  *       400:
  *         description: Erreur de validation
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ApiResponse'
  */
-ProduitRouter.patch("/:id",authMiddleware,async (req, res) => {
-
-  const {id} = req.params
-  const {currentUser} = req
-  if(!isNaN(parseInt(id!))){
-    try {
-      const produit = await ProduitController.update(parseInt(id!), req.body,currentUser!);
-      res.json(produit);
-    } catch (error: any) {
-      res.status(400).json({ error: error.message });
-    }
-  }else{
-      res.status(400).send({"error":"id must be integer."})
+ProduitRouter.patch("/:id", authAdmin, validateProductId, async (req: Request, res: Response) => {
+  try {
+    const result = await ProduitController.update((req as any).productId, req.body, req.currentUser!);
+    res.status(result.success ? 200 : 400).json(result);
+  } catch (err: any) {
+    res.status(400).json({ success: false, message: err.message });
   }
- 
 });
 
 /**
  * @swagger
  * /stock/produit/sp/{id}:
  *   post:
- *     summary: Ajouter ou modifier le prix de vente du produit
+ *     summary: Définir ou modifier le prix de vente (admin uniquement)
  *     tags: [Stock - Produits]
  *     security:
  *       - bearerAuth: []
@@ -232,39 +334,35 @@ ProduitRouter.patch("/:id",authMiddleware,async (req, res) => {
  *         required: true
  *         schema:
  *           type: integer
- *         description: ID du produit
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             type: object
- *             required:
- *               - prix
+ *             required: [prix]
  *             properties:
  *               prix:
- *                 type: integer
- *                 example: 70000
- *                 description: Prix de vente
+ *                 type: number
+ *                 example: 92000
  *     responses:
  *       201:
- *         description: Prix de vente ajouté
+ *         description: Prix de vente mis à jour
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Produit'
- *       500:
- *         description: Erreur serveur
  */
-ProduitRouter.post('/sp/:id', authMiddleware, async (req: Request, res: Response) => {
+ProduitRouter.post("/sp/:id", authAdmin, validateProductId, async (req: Request, res: Response) => {
+  const { prix } = req.body;
+  if (typeof prix !== "number" || prix < 0) {
+    return res.status(400).json({ success: false, message: "Le prix doit être un nombre positif" });
+  }
   try {
-    const { id } = req.params;
-    const { prix } = req.body;
-    const {currentUser} = req
-    const prod = await ProduitController.addSoldPrice(parseInt(id!), parseInt(prix),currentUser!);
-    res.status(201).json(prod);
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    const produit = await ProduitController.addSoldPrice((req as any).productId, prix, req.currentUser!);
+    res.status(201).json(produit);
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
   }
 });
 
@@ -272,7 +370,8 @@ ProduitRouter.post('/sp/:id', authMiddleware, async (req: Request, res: Response
  * @swagger
  * /stock/produit/{id}:
  *   delete:
- *     summary: Supprimer un produit
+ *     summary: Supprimer un produit (admin uniquement)
+ *     description: Impossible si le produit a des transactions associées
  *     tags: [Stock - Produits]
  *     security:
  *       - bearerAuth: []
@@ -284,73 +383,25 @@ ProduitRouter.post('/sp/:id', authMiddleware, async (req: Request, res: Response
  *           type: integer
  *     responses:
  *       200:
- *         description: Produit supprimé
+ *         description: Produit supprimé avec succès
  *         content:
  *           application/json:
  *             schema:
- *               type: object
- *               properties:
- *                 message:
- *                   type: string
- *                   example: "Supprimée avec succès"
+ *               $ref: '#/components/schemas/ApiResponse'
  *       400:
- *         description: Erreur
+ *         description: Suppression impossible (transactions existantes)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ApiResponse'
  */
-ProduitRouter.delete("/:id",authMiddleware,adminOnly, async (req, res) => {
-  const {id} = req.params
-  const {currentUser} = req
-  if(!isNaN(parseInt(id!))){
-    try {
-      const transaction = await ProduitController.delete(parseInt(id!),currentUser!);
-      res.json({ message: "Supprimée avec succès", transaction });
-    } catch (error: any) {
-      res.status(400).json({ error: error.message });
-    }
-  }else{
-    res.status(400).send({errorMessage:"Parameter id must be a number."})
+ProduitRouter.delete("/:id", authAdmin, validateProductId, async (req: Request, res: Response) => {
+  try {
+    const result = await ProduitController.delete((req as any).productId, req.currentUser!);
+    res.status(result.success ? 200 : 400).json(result);
+  } catch (err: any) {
+    res.status(400).json({ success: false, message: err.message });
   }
 });
-
-/**
- * @swagger
- * components:
- *   schemas:
- *     Produit:
- *       type: object
- *       properties:
- *         id:
- *           type: integer
- *           example: 1
- *         nom:
- *           type: string
- *           example: "Riz parfumé"
- *         numero:
- *           type: string
- *           example: "RIZ-001"
- *         prixAchat:
- *           type: integer
- *           example: 75000
- *         prixVente:
- *           type: integer
- *           example: 85000
- *         type:
- *           type: string
- *           enum: [alimentaire, boisson, hygiène, autre]
- *           example: "alimentaire"
- *         quantite:
- *           type: integer
- *           example: 100
- *         idEntreprise:
- *           type: integer
- *           example: 1
- *       required:
- *         - id
- *         - nom
- *         - numero
- *         - prixAchat
- *         - prixVente
- *         - type
- *         - quantite
- */
 
 export default ProduitRouter;

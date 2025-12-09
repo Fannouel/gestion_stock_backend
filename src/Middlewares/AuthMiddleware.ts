@@ -33,14 +33,14 @@ export const authMiddleware = async (
     const authHeader = req.headers.authorization;
 
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      res.status(401).json({ error: "Token manquant ou invalide" });
+      res.status(401).json({ success: false, message: "Token manquant ou invalide" });
       return;
     }
 
     const token = authHeader.split(" ")[1];
 
     if (!token) {
-      res.status(401).json({ error: "Token manquant" });
+      res.status(401).json({ success: false, message: "Token manquant" });
       return;
     }
 
@@ -51,13 +51,13 @@ export const authMiddleware = async (
     })
 
     if(blackListedToken>0){
-      res.status(401).json({ error: "Token expiré ou session arrétée." });
+      res.status(401).json({ success: false, message:  "Token expiré ou session arrétée." });
     }else{
       // 2. Vérifier et décoder le token
       const decoded = jwt.verify(token, JWT_SECRET) as any;
   
       if (!decoded.userId) {
-        res.status(401).json({ error: "Token invalide" });
+        res.status(401).json({ success: false, message:  "Token invalide" });
         return;
       }
   
@@ -78,12 +78,12 @@ export const authMiddleware = async (
       });
   
       if (!user) {
-        res.status(401).json({ error: "Utilisateur introuvable ou supprimé" });
+        res.status(401).json({ success: false, message: "Utilisateur introuvable ou supprimé" });
         return;
       }
   
       if (!user.profession?.idEntreprise) {
-        res.status(403).json({ error: "Utilisateur sans entreprise assignée" });
+        res.status(403).json({ success: false, message: "Utilisateur sans entreprise assignée" });
         return;
       }
   
@@ -108,12 +108,12 @@ export const authMiddleware = async (
     }
   } catch (error: any) {
     if (error.name === "TokenExpiredError") {
-      res.status(401).json({ error: "Token expiré. Veuillez vous reconnecter." });
+      res.status(401).json({ success: false, message: "Token expiré. Veuillez vous reconnecter." });
     } else if (error.name === "JsonWebTokenError") {
-      res.status(401).json({ error: "Token invalide" });
+      res.status(401).json({ success: false, message: "Token invalide" });
     } else {
       console.error("Erreur AuthMiddleware:", error);
-      res.status(500).json({ error: "Erreur d'authentification" });
+      res.status(500).json({ success: false, message: "Erreur d'authentification" });
     }
   }
 };
@@ -126,12 +126,12 @@ export const adminOnly = (
 ): void => {
   
   if (!req.currentUser) {
-    res.status(401).json({ error: "Authentification requise" });
+    res.status(401).json({ success: false, message: "Authentification requise" });
     return;
   }
 
   if (req.currentUser.role !== "ADMIN")  {
-    res.status(403).json({ error: "Accès refusé. Administrateur requis." });
+    res.status(403).json({ success: false, message: "Accès refusé. Administrateur requis." });
     return;
   }
 
@@ -145,12 +145,13 @@ export const superAdmin = (
 ): void => {
   
   if (!req.currentUser) {
-    res.status(401).json({ error: "Authentification requise" });
+    console.log(req.currentUser)
+    res.status(401).json({ success: false, message:  "Authentification requise" });
     return;
   }
 
   if (req.currentUser.role !== "SUPERADMIN") {
-    res.status(403).json({ error: "Accès refusé. Super-Administrateur requis." });
+    res.status(403).json({ success: false, message:  "Accès refusé. Super-Administrateur requis." });
     return;
   }
 
@@ -164,12 +165,12 @@ export const justAdmin = (
 ): void => {
   
   if (!req.currentUser) {
-    res.status(401).json({ error: "Authentification requise" });
+    res.status(401).json({ success: false, message:  "Authentification requise" });
     return;
   }
 
   if (!req.currentUser.role.endsWith("ADMIN")) {
-    res.status(403).json({ error: "Accès refusé. Administrateur requis." });
+    res.status(403).json({ success: false, message:  "Accès refusé. Administrateur requis." });
     return;
   }
 

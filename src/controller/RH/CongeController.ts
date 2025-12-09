@@ -5,9 +5,14 @@ import { saveActivity } from "../../utils/History/HistorySaver.ts";
 import { save } from "../../utils/Archives/ArchiveSaver.ts";
 
 const prisma:PrismaClient = new PrismaClient()
+interface ResponseConge{
+    success:boolean,
+    message?:string,
+    data?:Conge
+}
 
 export default class CongeController{
-    static async ajouterConge(data:Partial<Conge>,user:CurrentUser){
+    static async ajouterConge(data:Partial<Conge>,user:CurrentUser):Promise<ResponseConge>{
         const {idUser,dateDebut,dateFin} = data
         const personne = await prisma.utilisateur.findFirst({
             where:{
@@ -18,7 +23,10 @@ export default class CongeController{
         })
 
         if(!personne){
-            throw new Error("Utilisateur introuvable.")
+            return {
+                success: false,
+                message: "Utilisateur introuvable."
+            }
         }else{
             const conge = await prisma.conge.create({
                 data:{
@@ -33,11 +41,14 @@ export default class CongeController{
                 action:JSON.stringify({type:"Validation de congé",data:conge})
             })
 
-            return conge
+            return {
+                success: true,
+                data: conge
+            }
         }
     }
 
-    static async annulerConge(id:number,user:CurrentUser){
+    static async annulerConge(id:number,user:CurrentUser):Promise<ResponseConge>{
         const cancelledConge = await prisma.conge.delete({
             where:{
                 id,
@@ -50,14 +61,20 @@ export default class CongeController{
         })
 
         if(!cancelledConge){
-            throw new Error("Le congé à annuler est introuvable.")
+            return {
+                success: false,
+                message: "Le congé à annuler est introuvable."
+            }
         }else{
             await saveActivity({
                 idUser: user.userId,
                 action:JSON.stringify({type:"Annulation de congé",data:cancelledConge})
             })
 
-            return cancelledConge
+            return {
+                success: true,
+                data: cancelledConge
+            }
         }
     }
 }

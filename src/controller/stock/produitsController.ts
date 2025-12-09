@@ -9,6 +9,12 @@ import { saveActivity } from "../../utils/History/HistorySaver.ts";
 
 export const prisma:PrismaClient = new PrismaClient()
 
+interface ResponseProduit{
+  success: boolean,
+  message?:string,
+  data?:Produit
+}
+
 export class ProduitController {
   
   // LIST EPUISED PRODUCTS
@@ -22,28 +28,88 @@ export class ProduitController {
     )
   }
 
-  // CREATE
-  static async create(data: ProduitCreateInput, user: CurrentUser): Promise<Produit> {
-    const { numero, nom, prix, type, quantite = 0 ,idEntreprise} = data;
+  /**
+   * Ajout d'un nouveau produit 
+   * @step1 : Création du produit
+   * @step2 : Enregistrement transaction 
+   * @step3 : Mise à jour du solde
+   * @param data 
+   * @param user 
+   * @returns 
+   */
+  static async create(data: ProduitCreateInput, user: CurrentUser): Promise<ResponseProduit> {
+    const { numero, nom, prix, vente = 0, transport = 0, type, quantite = 0 ,idEntreprise} = data;
 
+    /**
+     * Ajout du produit
+     * @newProduct Requete creation produit
+     */
     const newProduct = await prisma.produit.create({
       data: {
         numero,
         nom,
         prixAchat:prix,
-        prixVente:0,
+        prixVente:vente,
         type,
         quantite,
         idEntreprise
       },
     });
 
+    /**
+     * Création de la transaction
+     * @genRef Référence de la transaction
+     */
+    let genRef = `TE${Date.now().toString().substring(0,6)}`
+
+    const newProductTransaction = await prisma.transaction.create({
+      data:{
+        produitId : newProduct.id,
+        type: "ENTREE",
+        quantite,
+        date: new Date(),
+        ref: genRef,
+        prixUnitaire: prix,
+        transport: transport * quantite
+      }
+    })
+
+
+    let prixProduit = quantite * (prix + transport)
+
+    const compte = await prisma.compte.findUnique({
+      where:{idEntreprise:user.idEntreprise}
+    })
+    const solde = compte?.montant!
+
+    if(solde<prixProduit){
+      return {
+        success: false,
+        message:  `Solde insufissant solde: ${solde!}, Achat: ${prixProduit}`
+      };
+    }
+    
+    const compteUpdated = await prisma.compte.update({where:{idEntreprise:user.idEntreprise},data:{montant:solde - prixProduit}})
+
     await saveActivity({
       idUser: user.userId,
       action: JSON.stringify({type:"Ajout de produit",data:{...newProduct}}),
     });
 
-    return newProduct
+    await saveActivity({
+      idUser: user.userId,
+      action: JSON.stringify({type:"Approvisionnement ",data:{...newProductTransaction}}),
+    });
+
+     await saveActivity({
+      idUser: user.userId,
+      action: JSON.stringify({type:"Mise à jour du compte ",data:{...compteUpdated}}),
+    });
+
+    return {
+      success: true,
+      data: newProduct
+    }
   }
 
   // READ ALL
@@ -74,20 +140,14 @@ export class ProduitController {
         prixVente:true,
         quantite:true,
         type:true,
-        transactions: {
-          orderBy: { date: 'desc' },
-          take: 5
-        },
-        commandes:{
-          orderBy:{date: 'desc'},
-          take: 5
-        }
+        transactions: true,
+        commandes: true
       }
     });
   }
 
   // UPDATE
-  static async update(id: number, data: Partial<ProduitCreateInput>, user:CurrentUser): Promise<Produit> {
+  static async update(id: number, data: Partial<ProduitCreateInput>, user:CurrentUser): Promise<ResponseProduit> {
 
     const updatedProduct = await prisma.produit.update({
       where: { id , idEntreprise: user.idEntreprise },
@@ -99,7 +159,10 @@ export class ProduitController {
       action: JSON.stringify({type:"Modification de produit",data:{...updatedProduct}}),
     });
 
-    return updatedProduct
+    return {
+      success:true,
+      data: updatedProduct
+    }
   }
 
   // AJOUTER PRIX DE VENTE
@@ -136,18 +199,31 @@ export class ProduitController {
   }
 
   // DELETE
-  static async delete(id: number,user:CurrentUser): Promise<Produit> {
+  static async delete(id: number,user:CurrentUser): Promise<ResponseProduit> {
 
     const count = await prisma.transaction.count({ where: { produitId: id } });
     if (count > 0) {
-      throw new Error("Impossible de supprimer un produit avec des transactions");
+      return {
+        success: false,
+        message: "Impossible de supprimer un produit avec des transactions"
+      }
     }
-    
+  
     const deletedProduct =  await prisma.produit.delete({ where: { id } });
+    const deletedTransactions = await prisma.transaction.deleteMany({where:{produitId:deletedProduct.id}})
+
+    const compte = await prisma.compte.findUnique({where:{idEntreprise:user.idEntreprise}})
+    let solde = compte?.montant!
+    const prixProduit = deletedProduct.prixAchat * deletedProduct.quantite
 
     const activity = await saveActivity({
       idUser: user.userId,
       action: JSON.stringify({type:"Ajout prix de vente",data:{...deletedProduct}}),
+    });
+
+    const deleteTransactionsActivity = await saveActivity({
+      idUser: user.userId,
+      action: JSON.stringify({type:"Suppression de transactions",data:{...deletedTransactions}}),
     });
 
     await save({
@@ -156,6 +232,23 @@ export class ProduitController {
       data: JSON.stringify(deletedProduct)
     })
 
-    return deletedProduct
+    await save({
+      idActivity: deleteTransactionsActivity?.id!,
+      dataType:"TRANSACTION",
+      data: JSON.stringify(deletedTransactions)
+    })
+
+    const savedAccount = await prisma.compte.update({where:{idEntreprise:user.idEntreprise},data:{montant:solde + prixProduit}})
+
+    await saveActivity({
+      idUser: user.userId,
+      action: JSON.stringify({type:"Mise à jour de compte",data:{...savedAccount}})
+    });
+
+
+    return {
+      success: true,
+      data: deletedProduct
+    }
   }
 }

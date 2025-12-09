@@ -48,7 +48,7 @@ abonnementRouter.get('/',authAdmin,async(req:Request,res:Response)=>{
  *         description: Abonnement payé   
  */
 abonnementRouter.post('/pay',authAdmin,async(req:Request,res:Response)=>{
-    const abonnements = await AbonnementController.list(req.currentUser!)
+    const abonnements = await AbonnementController.payer(req.body,req.currentUser!)
     res.status(200).send(abonnements)
 })
 

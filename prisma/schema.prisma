@@ -24,12 +24,40 @@ model CompanyMailer{
   @@map("companymailer")
 }
 
+enum TransType {
+  RETRAIT
+  DEPOT
+}
+
+model TransCompte{
+  id    Int   @id @default(autoincrement())
+  reference   String @unique
+  montant   Int
+  type  TransType
+  idCompte  Int
+
+  compte  Compte  @relation(fields: [idCompte],references: [id])
+  @@map("transcompte")
+}
+
+model Compte{
+  id  Int   @id @default(autoincrement())
+  montant   Int
+  idEntreprise  Int @unique
+
+  updatedIn DateTime @default(now())
+  entreprise  Entreprise @relation(fields: [idEntreprise],references: [id])
+  @@map("compte")
+  transComptes TransCompte[]
+}
+
 model Entreprise{
   id  Int   @id   @default(autoincrement())
   nom String
   email String  @unique
   ref   String
   activite String
+  idCompte  Int @unique
 
   clients Client[]
   professions Profession[]
@@ -39,6 +67,7 @@ model Entreprise{
   @@index([email])
   companyMailers CompanyMailer[]
   abonnements Abonnement[]
+  compte  Compte?
 }
 enum DureeAbonnement{
   MENSUELLE
@@ -166,6 +195,7 @@ model Transaction {
   date            DateTime  @default(now())
   produitId       Int
   ref             String    @default("")
+  transport       Int?      @default(0)
 
   // Relations
   produit         Produit     @relation(fields: [produitId], references: [id])

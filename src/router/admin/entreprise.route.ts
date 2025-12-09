@@ -1,16 +1,116 @@
-import { Router, type Request, type Response } from "express";
+// src/router/admin/entreprise.routes.ts
+import { Router, type Request, type Response, type NextFunction } from "express";
 import EntrepriseController from "../../controller/admin/EntrepriseController.ts";
-import { authAdmin, supAdmin } from "../../Middlewares/AuthMiddleware.ts";
+import { supAdmin, authAdmin } from "../../Middlewares/AuthMiddleware.ts";
 
-const EntrepriseRouter = Router()
+const EntrepriseRouter = Router();
 
-// CREATE
+// Middleware de validation d'ID
+const validateId = (req: Request, res: Response, next: NextFunction) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: "L'ID doit être un entier positif valide"
+    });
+  }
+  (req as any).entrepriseId = id;
+  next();
+};
+
+/**
+ * @swagger
+ * tags:
+ *   - name: Admin - Entreprises
+ *     description: Gestion des entreprises (SuperAdmin & Admin)
+ */
+
+/**
+ * @swagger
+ * components:
+ *   schemas:
+ *     Entreprise:
+ *       type: object
+ *       properties:
+ *         id:
+ *           type: integer
+ *           example: 3
+ *         nom:
+ *           type: string
+ *           example: "Boulangerie Dupont"
+ *         email:
+ *           type: string
+ *           format: email
+ *           example: "contact@dupont.sn"
+ *         activite:
+ *           type: string
+ *           example: "Commerce alimentaire"
+ *         ref:
+ *           type: string
+ *           example: "ENT-2025-001"
+ *         idCompte:
+ *           type: integer
+ *           example: 5
+ *
+ *     PostEntreprise:
+ *       type: object
+ *       required:
+ *         - nom
+ *         - email
+ *         - activite
+ *         - ref
+ *       properties:
+ *         nom:
+ *           type: string
+ *           example: "Boulangerie Dupont"
+ *         email:
+ *           type: string
+ *           format: email
+ *           example: "contact@dupont.sn"
+ *         activite:
+ *           type: string
+ *           example: "Commerce alimentaire"
+ *         ref:
+ *           type: string
+ *           example: "ENT-2025-001"
+ *
+ *     ApiResponse:
+ *       type: object
+ *       required: [success]
+ *       properties:
+ *         success:
+ *           type: boolean
+ *         data:
+ *           type: object
+ *           nullable: true
+ *         message:
+ *           type: string
+ *           nullable: true
+ *       examples:
+ *         success:
+ *           summary: Succès
+ *           value:
+ *             success: true
+ *             data:
+ *               id: 3
+ *               nom: "Boulangerie Dupont"
+ *               email: "contact@dupont.sn"
+ *               activite: "Commerce alimentaire"
+ *               ref: "ENT-2025-001"
+ *         error:
+ *           summary: Erreur
+ *           value:
+ *             success: false
+ *             message: "Email déjà existant."
+ */
+
 /**
  * @swagger
  * /admin/entreprise:
  *   post:
- *     summary: Ajouter une nouvelle entreprise
- *     tags: [Admin]
+ *     summary: Créer une nouvelle entreprise (SuperAdmin uniquement)
+ *     description: Crée une entreprise + son compte de trésorerie (montant = 0)
+ *     tags: [Admin - Entreprises]
  *     security:
  *       - bearerAuth: []
  *     requestBody:
@@ -21,49 +121,60 @@ const EntrepriseRouter = Router()
  *             $ref: '#/components/schemas/PostEntreprise'
  *     responses:
  *       201:
- *         description: Entreprise ajoutée
+ *         description: Entreprise créée avec succès
  *         content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/Entreprise'
- *            
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ApiResponse'
+ *       400:
+ *         description: Email déjà utilisé
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ApiResponse'
  */
-EntrepriseRouter.post('/',supAdmin,async (req:Request,res:Response)=>{
-    const newEntreprise = await EntrepriseController.add(req.body,req.currentUser!)
-    res.status(201).send(newEntreprise)
-})
-
+EntrepriseRouter.post("/", supAdmin, async (req: Request, res: Response) => {
+  try {
+    const result = await EntrepriseController.add(req.body, req.currentUser!);
+    res.status(result.success ? 201 : 400).json(result);
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message || "Erreur serveur" });
+  }
+});
 
 /**
  * @swagger
  * /admin/entreprise:
  *   get:
  *     summary: Lister toutes les entreprises
- *     tags: [Admin]
+ *     tags: [Admin - Entreprises]
  *     security:
  *       - bearerAuth: []
  *     responses:
- *       201:
- *         description: Liste des entreprises
+ *       200:
+ *         description: Liste complète des entreprises
  *         content:
- *         application/json:
- *           schema:
- *             type: array
- *             items:
- *               $ref: '#/components/schemas/Entreprise'
- *            
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/Entreprise'
  */
-EntrepriseRouter.get('/',authAdmin,async (req:Request,res:Response)=>{
-    const entreprises = await EntrepriseController.list()
-    res.status(200).send(entreprises)
-})
+EntrepriseRouter.get("/", authAdmin, async (req: Request, res: Response) => {
+  try {
+    const entreprises = await EntrepriseController.list();
+    res.json(entreprises);
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: "Erreur lors du listage des entreprises" });
+  }
+});
 
 /**
  * @swagger
  * /admin/entreprise/{id}:
  *   put:
- *     summary: Mettre à jour une entreprise
- *     tags: [Admin]
+ *     summary: Mettre à jour une entreprise (Admin)
+ *     tags: [Admin - Entreprises]
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -72,6 +183,7 @@ EntrepriseRouter.get('/',authAdmin,async (req:Request,res:Response)=>{
  *         required: true
  *         schema:
  *           type: integer
+ *         description: ID de l'entreprise
  *     requestBody:
  *       required: true
  *       content:
@@ -79,32 +191,38 @@ EntrepriseRouter.get('/',authAdmin,async (req:Request,res:Response)=>{
  *           schema:
  *             $ref: '#/components/schemas/PostEntreprise'
  *     responses:
- *       201:
- *         description: Mise à jour OK
+ *       200:
+ *         description: Entreprise mise à jour
  *         content:
- *         application/json:
- *           schema:
- *               $ref: '#/components/schemas/Entreprise'
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ApiResponse'
+ *       400:
+ *         description: ID invalide ou entreprise introuvable
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ApiResponse'
  */
-EntrepriseRouter.put('/:id',authAdmin,async (req:Request,res:Response)=>{
-    const {id} = req.params
-    if(!isNaN(parseInt(id!))){
-        const entreprises = await EntrepriseController.modify(parseInt(id!),req.body,req.currentUser!)
-        res.status(200).send(entreprises)
-    }else{
-        res.send(400).send({"Error":"id doit être de type number"})
-    }
-})
+EntrepriseRouter.put("/:id", authAdmin, validateId, async (req: Request, res: Response) => {
+  try {
+    const result = await EntrepriseController.modify((req as any).entrepriseId, req.body, req.currentUser!);
+    res.status(result.success ? 200 : 400).json(result);
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
 
 /**
  * @swagger
  * /admin/entreprise/mailer:
  *   post:
- *     summary: Configurer l'envoi de mail de l'entreprise
- *     tags: [Admin]
+ *     summary: Configurer le mailer de l'entreprise (SMTP)
+ *     description: Stocke les identifiants du compte mail (chiffrés via JWT)
+ *     tags: [Admin - Entreprises]
  *     security:
  *       - bearerAuth: []
-*     requestBody:
+ *     requestBody:
  *       required: true
  *       content:
  *         application/json:
@@ -116,16 +234,44 @@ EntrepriseRouter.put('/:id',authAdmin,async (req:Request,res:Response)=>{
  *             properties:
  *               email:
  *                 type: string
+ *                 format: email
+ *                 example: "noreply@entreprise.sn"
  *               password:
  *                 type: string
+ *                 format: password
+ *                 example: "MonSuperMotDePasse123!"
  *     responses:
  *       201:
- *         description: Envoi de mail configuré
- *            
+ *         description: Mailer configuré avec succès
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     email:
+ *                       type: string
+ *                     entreprise:
+ *                       type: object
+ *                       properties:
+ *                         nom: { type: string }
+ *                         activite: { type: string }
+ *                         ref: { type: string }
+ *       400:
+ *         description: Aucune entreprise associée à cet email
  */
-EntrepriseRouter.post('/mailer',authAdmin,async (req:Request,res:Response)=>{
-    const mailer = await EntrepriseController.configMailer(req.body,req.currentUser!)
-    res.status(201).send(mailer)
-})
+EntrepriseRouter.post("/mailer", authAdmin, async (req: Request, res: Response) => {
+  try {
+    const result = await EntrepriseController.configMailer(req.body, req.currentUser!);
+    res.status(result.success ? 201 : 400).json(result);
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message || "Erreur serveur" });
+  }
+});
 
-export default EntrepriseRouter
+export default EntrepriseRouter;

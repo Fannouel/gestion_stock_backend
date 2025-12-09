@@ -45,8 +45,12 @@ export interface LoginPayload{
     password:string
 }
 export interface LoginResponse{
-    token:string,
-    user: Utilisateur
+    success:boolean,
+    data?:{
+        token:string,
+        user: Utilisateur
+    },
+    message?:string
 }
 
 export interface Bilan{
@@ -63,7 +67,7 @@ export interface Stats {
 
 export interface StatSales{
     chiffreAffaire : number,
-    vente : number,
+    solde : number,
     stock : number
 }
 
@@ -72,7 +76,7 @@ export interface DateInterval{
     fin: number
 }
 
-export interface Profession{
+export interface PostProfession{
     poste:string,
     salaire:number,
     idEntreprise: number
@@ -103,6 +107,8 @@ export interface ProduitCreateInput {
   prix: number;
   type: string;
   quantite?: number;
+  transport?:number;
+  vente?:number;
   idEntreprise:number
 }
 
@@ -119,11 +125,13 @@ export interface TransactionCreateInput {
   type: "ENTREE" | "SORTIE";
   quantite: number;
   prixUnitaire: number;
-  produitId: number
+  produitId: number;
+  transport?:number
 }
 
 export interface TransactionUpdateInput {
   prixUnitaire?: number;
+  quantite?:number;
 }
 
 export interface NewCommande{

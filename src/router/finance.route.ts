@@ -1,7 +1,7 @@
 // src/routes/financeRouter.ts
 import { Router, type Request, type Response } from "express";
 import FinanceController from "../controller/finance/FinanceController.ts";
-import { authMiddleware } from "../Middlewares/AuthMiddleware.ts";
+import { authAdmin, authMiddleware } from "../Middlewares/AuthMiddleware.ts";
 
 const financeRouter: Router = Router();
 
@@ -60,12 +60,44 @@ const financeRouter: Router = Router();
  *                     marge:
  *                       type: string
  */
-financeRouter.get("/bilan/hebdo", authMiddleware, async (req: Request, res: Response) => {
+financeRouter.get("/bilan/hebdo", authAdmin, async (req: Request, res: Response) => {
   try {
     const bilan = await FinanceController.getBilanHebdomadaire(req.currentUser!);
     res.status(200).json(bilan);
   } catch (error: any) {
     res.status(500).json({ message: "Erreur lors du calcul du bilan hebdomadaire", error: error.message });
+  }
+});
+
+/**
+ * @swagger
+ * /finance/bilan/general:
+ *   get:
+ *     summary: Bilan Général
+ *     tags: [Finance]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Bilan hebdomadaire avec comparaison
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+*                   solde:
+*                     type: number
+*                   ventes:
+*                     type: number
+*                   depenses:
+*                     type: number
+ */
+financeRouter.get("/bilan/general", authAdmin, async (req: Request, res: Response) => {
+  try {
+    const bilan = await FinanceController.getBilanGeneral(req.currentUser!);
+    res.status(200).json(bilan);
+  } catch (error: any) {
+    res.status(500).json({ message: "Erreur lors du calcul du bilan General", error: error.message });
   }
 });
 
@@ -85,7 +117,7 @@ financeRouter.get("/bilan/hebdo", authMiddleware, async (req: Request, res: Resp
  *             schema:
  *               $ref: '#/components/schemas/BilanResponse'
  */
-financeRouter.get("/bilan/mensuel", authMiddleware, async (req: Request, res: Response) => {
+financeRouter.get("/bilan/mensuel", authAdmin, async (req: Request, res: Response) => {
   try {
     const bilan = await FinanceController.getBilanMensuel(req.currentUser!);
     res.status(200).json(bilan);
@@ -110,7 +142,7 @@ financeRouter.get("/bilan/mensuel", authMiddleware, async (req: Request, res: Re
  *             schema:
  *               $ref: '#/components/schemas/BilanResponse'
  */
-financeRouter.get("/bilan/annuel", authMiddleware, async (req: Request, res: Response) => {
+financeRouter.get("/bilan/annuel", authAdmin, async (req: Request, res: Response) => {
   try {
     const bilan = await FinanceController.getBilanAnnuel(req.currentUser!);
     res.status(200).json(bilan);
@@ -164,7 +196,7 @@ financeRouter.get("/bilan/annuel", authMiddleware, async (req: Request, res: Res
  */
 
 // Optionnel : garder l'ancienne route pour compatibilité (redirection)
-financeRouter.get("/revenus/week", authMiddleware, async (req: Request, res: Response) => {
+financeRouter.get("/revenus/week", authAdmin, async (req: Request, res: Response) => {
   const bilan = await FinanceController.getBilanHebdomadaire(req.currentUser!);
   res.status(200).json(bilan);
 });

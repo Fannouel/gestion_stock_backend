@@ -81,7 +81,7 @@ commandeRouter.post('/', authMiddleware, async (req: Request, res: Response) => 
 /**
  * @swagger
  * /vente/commande/pay/{id}:
- *   get:
+ *   patch:
  *     summary: Marquer une commande comme payée (valide + paye la facture)
  *     description: Valide la commande, sort le stock et marque la facture comme payée
  *     tags: [Ventes]
@@ -101,7 +101,7 @@ commandeRouter.post('/', authMiddleware, async (req: Request, res: Response) => 
  *       404:
  *         description: Commande non trouvée
  */
-commandeRouter.get('/pay/:id', authMiddleware, async (req: Request, res: Response) => {
+commandeRouter.patch('/pay/:id', authMiddleware, async (req: Request, res: Response) => {
   const { id } = req.params;
 
   if (!id || isNaN(parseInt(id))) {

@@ -1,18 +1,18 @@
 import { PrismaClient } from "../../generated/prisma/index.js";
 import { type Request, type Response } from "express";
 import type { Commande, Produit, Transaction } from "../../generated/prisma/index.js";
-import type { StatSales } from "../../interfaces/interfaces.ts";
+import type { CurrentUser, StatSales } from "../../interfaces/interfaces.ts";
 
 const prisma:PrismaClient = new PrismaClient()
 
 
 
 export default class VenteController{
-    static async bilan():Promise<StatSales>{
+    static async bilan(user:CurrentUser):Promise<StatSales>{
 
         let stats:StatSales = {
             chiffreAffaire : 0,
-            vente : 0,
+            solde : 0,
             stock : 0
         }
 
@@ -22,18 +22,17 @@ export default class VenteController{
             }
         })
 
+        stats.solde = (await prisma.compte.findUnique({where:{idEntreprise:user.idEntreprise},select:{montant:true}}))?.montant!
+
         ventes.map(v=>{
-            stats.vente += (v.prixUnitaire * v.quantite)
+            stats.chiffreAffaire += (v.prixUnitaire * v.quantite)
         })
 
-        const stock = (await prisma.produit.findMany()).filter(p=>p.prixVente>0)
-        // const stock = await prisma.produit.findMany()
+        const stock = (await prisma.produit.findMany())
 
         stock.map(s=>{
             stats.stock += (s.prixVente * s.quantite)
         })
-
-        stats.chiffreAffaire += stats.stock + stats.vente
 
         return stats
 
@@ -43,6 +42,10 @@ export default class VenteController{
         return (await prisma.produit.findMany()).filter(p=>p.prixVente>0 && p.quantite>0)
     }
 
+    /**
+     * @param void
+     * @returns Transaction[type: "SORTIE"]
+     */
     static async ventes():Promise<Transaction[]>{
         return (await prisma.transaction.findMany({
             include:{
@@ -53,8 +56,9 @@ export default class VenteController{
                         prixVente:true
                     }
                 }
-            }
-        })).filter(t=>t.type.toLowerCase()==="sortie")
+            },
+            where:{type:"SORTIE"}
+        }))
     }
 
 }

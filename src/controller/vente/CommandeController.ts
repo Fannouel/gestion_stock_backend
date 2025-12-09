@@ -7,10 +7,16 @@ import { isBefore } from "date-fns";
 
 const prisma:PrismaClient = new PrismaClient()
 
+interface ResponseCommande{
+    success:boolean,
+    data?: Object
+    message?:string
+}
+
 export default class CommandeController{
 
-    static async commandeById(id:number,user:CurrentUser){
-        return await prisma.commande.findUnique({
+    static async commandeById(id:number,user:CurrentUser):Promise<ResponseCommande>{
+        const commande = await prisma.commande.findUnique({
             where: {
                 id
             },
@@ -20,6 +26,16 @@ export default class CommandeController{
                 factures:true
             }
         })
+
+        if(!commande) return {
+            success:false,
+            message: "Commande introuvable."
+        }
+
+        return {
+            success:true,
+            data: commande
+        }
     }
     static async commandes(user:CurrentUser): Promise<Commande[]>{
         return await prisma.commande.findMany({
@@ -36,16 +52,29 @@ export default class CommandeController{
         })
     }
     
-    static async create(data:NewCommande,user:CurrentUser):Promise<Commande>{
+    /**
+     * Ajout commande
+     * => Changement dans le stock
+     * => Création facture
+     * 
+     * @param data 
+     * @param user 
+     * @returns Promise<ResponseCommande>
+     */
+    static async create(data:NewCommande,user:CurrentUser):Promise<ResponseCommande>{
 
         const {idProduit,quantite,client,datePaiement} = data
 
         const clientCommand = await this.resolveClient(client,user.idEntreprise)
 
         if(isBefore(new Date(datePaiement),new Date())){
-            throw new Error("La date de paiement ne doit pas être au passé.")
+            return {
+                success: false,
+                message: "La date de paiement ne doit pas être au passé."
+            }
         }
 
+        // Ajout commande
         const newCommand = await prisma.commande.create(
             {
                 data:{
@@ -61,8 +90,35 @@ export default class CommandeController{
             }
         )
 
-        const numero = `F${new Date().getUTCDate().toString().replace('/','')}-C${clientCommand.id}-P${idProduit}`
+        const numero = `F${Date.now().toString().substring(0,6)}-C${clientCommand.id}-P${idProduit}`
 
+        /**
+         * Mise à jour dans le stock
+         * @produit Produit concerné
+         * @nouvelleQuantite Nouvelle quantité su produit
+         */
+        const produit = await prisma.produit.findUnique({where:{id:idProduit}})
+
+        if(!produit) return {
+            success: false,
+            data: "Produit introuvable."
+        }
+
+        let nouvelleQuantite = produit.quantite - quantite
+
+        if (nouvelleQuantite! < 0) {
+            return {
+                success: false,
+                data: "Mise à jour impossible : nouvelle quantité négative."
+            }
+        }
+
+        await prisma.produit.update({
+            where:{id:idProduit},
+            data:{quantite:nouvelleQuantite}
+        })
+
+        // Création facture
         const facture = await prisma.facture.create({
             data:{
                 idCommande: newCommand.id,
@@ -80,14 +136,44 @@ export default class CommandeController{
             action:JSON.stringify({type:'Enregistrement nouveau commande',data:newCommand})
         })
 
-
-        return newCommand
+        return {
+            success: true,
+            data: newCommand
+        }
 
     }
 
-    static async update(id:number,data:NewCommande,user:CurrentUser):Promise<Commande>{
+    /**
+     * Mettre à jour la commande d'un produit 
+     * 
+     * @param id Identifiant du produit 
+     * @param data 
+     * @param user Utilisateur verifié avec le token de la requête
+     * @returns 
+     */
+    static async update(id:number,data:NewCommande,user:CurrentUser):Promise<ResponseCommande>{
 
         const {idProduit,quantite,valide,datePaiement,idClient} = data
+
+        const commande = await prisma.commande.findUnique({where:{id}})
+
+        if(!commande){
+            return {
+                success: false,
+                data: "Commande introuvable."
+            }
+        }
+
+        const produit = await prisma.produit.findUnique({where:{id:commande.idProduit}})
+        let quantiteCommandeActuelle = commande?.quantite
+        let nouvelleQuantite = (produit?.quantite! - quantiteCommandeActuelle!) + quantite
+
+        if(nouvelleQuantite<0){
+            return {
+                success: false,
+                data: "Mise à jour dans le stock impossible : la nouvelle quantité deviendrait négative"
+            }
+        }
 
         const updatedCommand = await prisma.commande.update(
             {
@@ -104,12 +190,21 @@ export default class CommandeController{
             }
         )
 
+        const updatedProduct = await prisma.produit.update({where:{id:commande.idProduit},data:{quantite:nouvelleQuantite}})
+
         await saveActivity({
             idUser:user.userId,
             action: JSON.stringify({type:"Mise à jour de commande",data:updatedCommand})
         })
+        await saveActivity({
+            idUser:user.userId,
+            action: JSON.stringify({type:"Mise à jour de quantité de produit",data:updatedProduct})
+        })
 
-        return updatedCommand
+        return {
+            success: true,
+            data: updatedCommand
+        }
     }
 
     static async valid(id:number,user:CurrentUser){
@@ -150,7 +245,7 @@ export default class CommandeController{
         });
 
         if (!commande) throw new Error("Commande non trouvée");
-        if (commande.valide) throw new Error("Cette commande est déjà validée");
+        // if (commande.valide) throw new Error("Cette commande est déjà validée");
 
         const produit = commande.produit;
         const quantite = commande.quantite;

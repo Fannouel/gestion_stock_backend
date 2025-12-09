@@ -1,5 +1,5 @@
 // src/controllers/FinanceController.ts
-import { PrismaClient, type Transaction } from "../../generated/prisma/index.js";
+import { PrismaClient, type Produit, type Transaction } from "../../generated/prisma/index.js";
 import {
   startOfWeek,
   endOfWeek,
@@ -18,8 +18,8 @@ const prisma = new PrismaClient();
 
 interface PeriodBilan {
   periode: string;
-  chiffreAffaires: number;
-  coutVentes: number;
+  ventes: number;
+  depenses: number;
   margeBrute: number;
   margePourcentage: string;
 }
@@ -32,6 +32,16 @@ interface BilanResponse {
     cout: string;
     marge: string;
   };
+}
+
+interface BilanGeneral{
+  solde:number
+  ventes:number,
+  depenses:{
+    marchandises: number,
+    transport: number,
+    total: number
+  }
 }
 
 export default class FinanceController {
@@ -50,6 +60,12 @@ export default class FinanceController {
     const margePourcentage = ca > 0 ? ((marge / ca) * 100).toFixed(1) : "0.0";
 
     return { ca, cout, marge, margePourcentage };
+  }
+
+  private static getSum(tsx:Transaction[]){
+    let sum = 0
+    tsx.map(t=>sum+=t.prixUnitaire * t.quantite)
+    return sum
   }
 
   // Calcul de variation en %
@@ -89,15 +105,15 @@ export default class FinanceController {
     return {
       current: {
         periode: `${format(currentStart, "dd")} - ${format(currentEnd, "dd MMM yyyy")}`,
-        chiffreAffaires: current.ca,
-        coutVentes: current.cout,
+        ventes: current.ca,
+        depenses: current.cout,
         margeBrute: current.marge,
         margePourcentage: current.margePourcentage + "%",
       },
       previous: {
         periode: `${format(prevStart, "dd")} - ${format(prevEnd, "dd MMM yyyy")}`,
-        chiffreAffaires: previous.ca,
-        coutVentes: previous.cout,
+        ventes: previous.ca,
+        depenses: previous.cout,
         margeBrute: previous.marge,
         margePourcentage: previous.margePourcentage + "%",
       },
@@ -139,15 +155,15 @@ export default class FinanceController {
     return {
       current: {
         periode: format(currentStart, "MMMM yyyy"),
-        chiffreAffaires: current.ca,
-        coutVentes: current.cout,
+        ventes: current.ca,
+        depenses: current.cout,
         margeBrute: current.marge,
         margePourcentage: current.margePourcentage + "%",
       },
       previous: {
         periode: format(prevStart, "MMMM yyyy"),
-        chiffreAffaires: previous.ca,
-        coutVentes: previous.cout,
+        ventes: previous.ca,
+        depenses: previous.cout,
         margeBrute: previous.marge,
         margePourcentage: previous.margePourcentage + "%",
       },
@@ -189,15 +205,15 @@ export default class FinanceController {
     return {
       current: {
         periode: format(currentStart, "yyyy"),
-        chiffreAffaires: current.ca,
-        coutVentes: current.cout,
+        ventes: current.ca,
+        depenses: current.cout,
         margeBrute: current.marge,
         margePourcentage: current.margePourcentage + "%",
       },
       previous: {
         periode: format(prevStart, "yyyy"),
-        chiffreAffaires: previous.ca,
-        coutVentes: previous.cout,
+        ventes: previous.ca,
+        depenses: previous.cout,
         margeBrute: previous.marge,
         margePourcentage: previous.margePourcentage + "%",
       },
@@ -208,4 +224,46 @@ export default class FinanceController {
       },
     };
   }
+
+  //4. BILAN GENERAL
+  static async getBilanGeneral(currentUser: CurrentUser):Promise<BilanGeneral>{
+    const [sorties, entrees] = await Promise.all([
+      prisma.transaction.findMany({
+        where: {
+          produit: { idEntreprise: currentUser.idEntreprise },
+          type: "SORTIE"
+        },
+      }),
+      prisma.transaction.findMany({
+        where: {
+          produit: { idEntreprise: currentUser.idEntreprise },
+          type: "ENTREE"
+        },
+      }),
+    ]);
+
+    const revenus = this.getSum(sorties);
+    const depenses = this.getSum(entrees);
+    const transport = this.getTransportFee(entrees)
+
+    console.log({revenus,depenses:transport+depenses})
+
+    return {
+      ventes: revenus,
+      depenses:{
+        marchandises: depenses,
+        transport,
+        total: depenses + transport
+      },
+      solde: revenus - depenses
+    }
+  }
+  static getTransportFee(entrees:Transaction[]) {
+    let somme = 0
+    entrees.map(prod=>{
+      somme += prod.transport! * prod.quantite
+    })
+    return somme
+  }
+
 }

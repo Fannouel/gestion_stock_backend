@@ -20,6 +20,12 @@ interface resetPassword{
   newPassword:string
 }
 
+interface ResponseUser{
+  success:boolean,
+  data?:Utilisateur,
+  message?:string
+}
+
 export default class AuthController {
   
   static async login(data: LoginPayload,req:any): Promise<LoginResponse> {
@@ -38,7 +44,10 @@ export default class AuthController {
     });
 
     if (!user) {
-      throw new Error("Email inexistant ou incorrect.");
+      return {
+        success:false,
+        message:"Adresse email incorrect ou inexistant."
+      };
     }
 
     if (await compare(password, user.mdp)) {
@@ -58,17 +67,23 @@ export default class AuthController {
       await AuthenticationTracker.logLogin(user.id, req);
 
       return {
-        token,
-        user: {
-          id: user.id,
-          nom: user.nom,
-          email: user.email,
-          role: user.role,
-          profession: user.profession
+        success:true,
+        data:{
+          token,
+          user: {
+            id: user.id,
+            nom: user.nom,
+            email: user.email,
+            role: user.role,
+            profession: user.profession
+          }
         }
-      };
+      }
     } else {
-      throw new Error("Mot de passe incorrect");
+      return {
+        success:false,
+        message:"Mot de passe incorect."
+      };
     }
   }
 
@@ -87,7 +102,7 @@ export default class AuthController {
     password: string;
     idProfession: number;
     role: "ADMIN" | "USER" | "SUPERADMIN";
-  }): Promise<Utilisateur> {
+  }): Promise<ResponseUser> {
     const { nom, email, password, idProfession, role } = data;
 
     // Vérifier si l'email existe déjà
@@ -96,7 +111,10 @@ export default class AuthController {
     });
 
     if (existingUser) {
-      throw new Error("Cet email est déjà utilisé");
+      return {
+        success: false,
+        message: "Cet email est déjà utilisé"
+      }
     }
 
     // Hasher le mot de passe
@@ -116,7 +134,10 @@ export default class AuthController {
       }
     });
 
-    return newUser;
+    return {
+      success: true,
+      data: newUser
+    };
   }
 
   static extractTokenFromHeader(authHeader: string | undefined): string {
@@ -134,7 +155,10 @@ export default class AuthController {
         expired: addDays(new Date(),2)
       }
     })
-    return { message: "Déconnexion réussie" };
+    return { 
+      success:true, 
+      message: "Déconnexion réussie" 
+    };
   }
 
   private static generateResetCode(): string {

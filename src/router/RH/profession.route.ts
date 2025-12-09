@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { type Request, type Response } from "express";
 import ProfessionController from "../../controller/RH/ProfessionController.ts";
-import { authAdmin } from "../../Middlewares/AuthMiddleware.ts";
+import { allAdmin, authAdmin } from "../../Middlewares/AuthMiddleware.ts";
 
 const professionRouter = Router()
 
@@ -23,7 +23,7 @@ const professionRouter = Router()
  *               items:
  *                 $ref: '#/components/schemas/Profession'
  */
-professionRouter.get('/',async (req:Request,res:Response)=>{
+professionRouter.get('/',allAdmin,async (req:Request,res:Response)=>{
     const profession = await ProfessionController.professions()
     res.status(200).send(profession)
 })
@@ -48,7 +48,7 @@ professionRouter.get('/',async (req:Request,res:Response)=>{
  *       300:
  *         description: ID invalide
  */
-professionRouter.get('/id/:id',async (req:Request,res:Response)=>{
+professionRouter.get('/id/:id',allAdmin,async (req:Request,res:Response)=>{
     const {id} = req.params
     if(!isNaN(parseInt(id!))){
         const profession = await ProfessionController.professionById(parseInt(id!))
@@ -76,7 +76,7 @@ professionRouter.get('/id/:id',async (req:Request,res:Response)=>{
  *       200:
  *         description: Profession créée
  */
-professionRouter.post('/',authAdmin,async (req:Request,res:Response)=>{
+professionRouter.post('/',allAdmin,async (req:Request,res:Response)=>{
     const {poste,salaire,idEntreprise} = req.body
     if(poste.trim()!=="" && !isNaN(salaire)){
         const profession = await ProfessionController.addNewProfession({poste,salaire,idEntreprise},req.currentUser!)
@@ -110,7 +110,7 @@ professionRouter.post('/',authAdmin,async (req:Request,res:Response)=>{
  *       200:
  *         description: Profession mise à jour
  */
-professionRouter.put('/:id',authAdmin,async (req:Request,res:Response)=>{
+professionRouter.put('/:id',allAdmin,async (req:Request,res:Response)=>{
     const {poste,salaire,idEntreprise} = req.body
     const {id} = req.params
 
@@ -159,7 +159,7 @@ professionRouter.put('/:id',authAdmin,async (req:Request,res:Response)=>{
  *       200:
  *         description: Profession suprimmée
  */
-professionRouter.delete('/:id', authAdmin, async (req:Request,res:Response)=>{
+professionRouter.delete('/:id', allAdmin, async (req:Request,res:Response)=>{
     const {idUser,token} = req.body
     const {id} = req.params
     if(!isNaN(parseInt(idUser)) && !isNaN(parseInt(id!))){
@@ -182,8 +182,8 @@ professionRouter.delete('/:id', authAdmin, async (req:Request,res:Response)=>{
  *       200:
  *         description: Bilan par poste
  */
-professionRouter.get('/bilan',async (req:Request,res:Response)=>{
-    const bilan = await ProfessionController.bilanProfession()
+professionRouter.get('/bilan',authAdmin,async (req:Request,res:Response)=>{
+    const bilan = await ProfessionController.bilanProfession(req.currentUser!)
     res.status(200).send(bilan)
 })
 

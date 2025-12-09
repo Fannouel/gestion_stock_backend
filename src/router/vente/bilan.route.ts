@@ -1,6 +1,7 @@
 import { Router , type Request, type Response } from "express";
 import VenteController from "../../controller/vente/VenteController.ts";
 import { authMiddleware } from "../../Middlewares/AuthMiddleware.ts";
+import { userInfo } from "os";
 
 const bilanVRouter = Router()
 
@@ -28,7 +29,7 @@ const bilanVRouter = Router()
  *                        type: integer
  */
 bilanVRouter.get('/',authMiddleware,async (req:Request,res:Response)=>{
-    const stats = await VenteController.bilan()
+    const stats = await VenteController.bilan(req.currentUser!)
     res.status(200).json(stats)
 })
 
