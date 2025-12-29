@@ -12,21 +12,29 @@ import path from 'path'
 import AdminRouter from './router/admin.route.ts'
 import { deleteExpiredBlacklistedToken, markLateFacture, startArchiveCleanupCron } from './utils/tasks/ExpirationViewer.ts'
 import contactsRouter from './router/contacts.route.ts'
+import cnapsRouter from './router/cnaps.route.ts'
+import formationRouter from './router/formation.route.ts'
 
 
-// export const env = dotenv.config({path:path.resolve('.env')})
+dotenv.config()
 
 const app:Express = express()
 app.use(express.json())
-app.use(cors())
+app.use(cors({
+  origin: '*',
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+}))
 
 app.use('/auth',authRouter)
 app.use('/admin',AdminRouter)
+app.use('/cnaps',cnapsRouter)
 app.use('/stock',stockRouter)
 app.use('/vente',venteRouter)
 app.use('/finance',financeRouter)
 app.use("/rh",rhRouter)
 app.use('/contacts',contactsRouter)
+app.use('/formation', formationRouter)
 app.use("/api",swaggerUiServe, swaggerUiSetup)
 
 //Tache cron pour supprimer les archives expirés

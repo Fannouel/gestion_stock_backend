@@ -1,7 +1,7 @@
 import { PrismaClient } from "../../generated/prisma/index.js";
 import { type Request, type Response } from "express";
-import type { Commande, Produit, Transaction } from "../../generated/prisma/index.js";
-import type { CurrentUser, StatSales } from "../../interfaces/interfaces.ts";
+import type { Client, Commande, Produit, Transaction } from "../../generated/prisma/index.js";
+import type { CurrentUser, detailledClient, StatSales } from "../../interfaces/interfaces.ts";
 
 const prisma:PrismaClient = new PrismaClient()
 
@@ -59,6 +59,32 @@ export default class VenteController{
             },
             where:{type:"SORTIE"}
         }))
+    }
+
+    static async clients():Promise<detailledClient[]>{
+        return  await prisma.client.findMany({
+            select:{
+                id:true,
+                idEntreprise:true,
+                nom: true,
+                email: true,
+                telephone: true,
+                commandes:{
+                    select:{
+                        id:true,
+                        idClient:true,
+                        idProduit:true,
+                        quantite: true,
+                        valide: true,
+                        date: true,
+                        datePaiement: true,
+                        typePaiement:true,
+                        reference: true,
+                        factures:true
+                    }
+                }
+            }
+        })
     }
 
 }

@@ -1,4 +1,5 @@
 // src/swagger.ts
+import { format } from 'path';
 import swaggerJsdoc from 'swagger-jsdoc';
 import swaggerUi from 'swagger-ui-express';
 
@@ -147,6 +148,27 @@ const options = {
             montant:{type:"number"},
             services:{type:"string"},
             id:{type:"number"}
+          }
+        },
+        Lecon:{
+          type:'object',
+          properties:{
+            id:{type:"number"},
+            idFormation:{type:"number"},
+            ordre:{type:"number"},
+            format:{type:'string',enum:["TEXTE","VIDEO","IMAGE"]},
+            contenuTexte:{type:"string"},
+            urlVideo:{type:'string'},
+            urlImage:{type:'string'}
+          }
+        },
+        Compte:{
+          type:'object',
+          properties:{
+            id:{type:"number"},
+            montant:{type:"number"},
+            idEntreprise:{type:"number"},
+            updatedIn:{type:"string"}
           }
         }
       }

@@ -1,4 +1,4 @@
-import type { Commande, Entreprise, Facture } from "../generated/prisma/index.js";
+import type { Commande, Entreprise, Facture, PayType } from "../generated/prisma/index.js";
 
 export interface Utilisateur{
     id:Number,
@@ -48,7 +48,8 @@ export interface LoginResponse{
     success:boolean,
     data?:{
         token:string,
-        user: Utilisateur
+        user: Utilisateur,
+        subscribed: boolean
     },
     message?:string
 }
@@ -112,6 +113,16 @@ export interface ProduitCreateInput {
   idEntreprise:number
 }
 
+export interface ProduitUpdateInput {
+  nom: string;
+  prix: number;
+  type: string;
+  quantite?: number;
+  transport?:number;
+  vente?:number;
+  idEntreprise:number
+}
+
 export interface OutPutProduit{
     numero: string;
     nom: string;
@@ -140,9 +151,31 @@ export interface NewCommande{
     valide : boolean,
     datePaiement:Date,
     idClient: number;
+    typePaiement:"CREDIT" | "CHECK" | "CASH",
+    reference:string;
     client: {
         nom:string,
         email:string,
         telephone:string
     }
+}
+
+export interface detailledClient{
+    id: number;
+    nom: string;
+    email: string;
+    telephone: string;
+    idEntreprise: number;
+    commandes: {
+        id:number,
+        idClient:number,
+        idProduit:number,
+        quantite: number,
+        valide: boolean,
+        date: Date,
+        datePaiement: Date,
+        typePaiement: PayType,
+        reference: string,
+        factures:Facture[]
+    }[]
 }

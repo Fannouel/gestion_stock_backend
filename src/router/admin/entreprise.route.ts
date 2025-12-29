@@ -133,7 +133,7 @@ const validateId = (req: Request, res: Response, next: NextFunction) => {
  *             schema:
  *               $ref: '#/components/schemas/ApiResponse'
  */
-EntrepriseRouter.post("/", supAdmin, async (req: Request, res: Response) => {
+EntrepriseRouter.post("/", async (req: Request, res: Response) => {
   try {
     const result = await EntrepriseController.add(req.body, req.currentUser!);
     res.status(result.success ? 201 : 400).json(result);

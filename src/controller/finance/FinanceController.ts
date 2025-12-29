@@ -1,5 +1,5 @@
 // src/controllers/FinanceController.ts
-import { PrismaClient, type Produit, type Transaction } from "../../generated/prisma/index.js";
+import { PrismaClient, type Compte, type Produit, type Transaction, type Commande, type Facture } from "../../generated/prisma/index.js";
 import {
   startOfWeek,
   endOfWeek,
@@ -13,6 +13,7 @@ import {
   format,
 } from "date-fns";
 import type { CurrentUser } from "../../interfaces/interfaces.ts";
+import { saveActivity } from "../../utils/History/HistorySaver.ts";
 
 const prisma = new PrismaClient();
 
@@ -43,6 +44,55 @@ interface BilanGeneral{
     total: number
   }
 }
+
+interface TransactionInputPost{
+  montant: number,
+  motif: string
+}
+
+interface ResponseTransactionPost{
+  success:boolean,
+  message?:string,
+  data?: Compte
+}
+
+// === BILAN COMPTABLE ===
+  interface BilanComptable {
+    annee: string;
+    actif: {
+      stockValorise: number;
+      creancesClients: number;
+      creancesClientsDetail: {
+        totalNonPaye: number;
+        totalEnRetard: number;
+        commandesNonPayees: Array<{ id: number; montant: number; retard: boolean }>;
+      };
+      tresorerie: number;
+      totalActif: number;
+    };
+    passif: {
+      dettesFournisseurs: number;
+      capitauxPropres: number;
+      totalPassif: number;
+    };
+  }
+
+    // === COMPTE DE RÉSULTAT ===
+  interface CompteResultat {
+    annee: string;
+    chiffreAffaires: number;
+    margeBrute: number;
+    depenses:{
+      achats:number;
+      transport:number
+    };
+    margeBrutePourcentage: string;
+    valeurAjoutee: number;
+    ebe: number;
+    resultatExploitation: number;
+    resultatNet: number;
+  }
+  
 
 export default class FinanceController {
   // Fonction utilitaire : calcule CA, coût et marge à partir d'une liste de transactions
@@ -242,6 +292,8 @@ export default class FinanceController {
       }),
     ]);
 
+    const compte = await prisma.compte.findUnique({where:{idEntreprise:currentUser.idEntreprise}})
+
     const revenus = this.getSum(sorties);
     const depenses = this.getSum(entrees);
     const transport = this.getTransportFee(entrees)
@@ -255,7 +307,7 @@ export default class FinanceController {
         transport,
         total: depenses + transport
       },
-      solde: revenus - depenses
+      solde: compte?.montant!
     }
   }
   static getTransportFee(entrees:Transaction[]) {
@@ -266,4 +318,271 @@ export default class FinanceController {
     return somme
   }
 
+  static async deposit(data:TransactionInputPost,user:CurrentUser):Promise<ResponseTransactionPost>{
+    const {montant, motif} = data
+    try{
+      const actualAccount = await prisma.compte.findUnique({where:{idEntreprise: user.idEntreprise}})
+      if(!actualAccount){
+        return {
+          success: false,
+          message: "Compte liée à l'entreprise introuvable."
+        }
+      }
+      let actualAmount = actualAccount.montant + montant
+      const newAccountValue = await prisma.compte.update({
+        data: {
+          montant: actualAmount,
+          updatedIn: new Date()
+        }, where:{idEntreprise: actualAccount.idEntreprise}
+      }) 
+
+      let reference = `DEPOT_${user.idEntreprise}${Date.now().toString().substring(0,10)}`
+
+      await prisma.transCompte.create({
+        data:{
+          reference,
+          montant,
+          idCompte: newAccountValue.id,
+          type: "DEPOT",
+          motif
+        }
+      })
+
+      await saveActivity({
+        idUser: user.userId,
+        action: JSON.stringify({type:"Dépot de fond",data:newAccountValue})
+      })
+
+      return {
+        success: true,
+        data: newAccountValue
+      }
+    }catch(error:any){
+      console.log(error)
+      return {
+        success: false,
+        message: "Erreur serveur"
+      }
+    }
+  }
+
+   static async withdraw(data:TransactionInputPost,user:CurrentUser):Promise<ResponseTransactionPost>{
+    const {montant, motif} = data
+    try{
+      const actualAccount = await prisma.compte.findUnique({where:{idEntreprise: user.idEntreprise}})
+      if(!actualAccount){
+        return {
+          success: false,
+          message: "Compte liée à l'entreprise introuvable."
+        }
+      }
+      let actualAmount = actualAccount.montant - montant
+
+      if(actualAmount<0){
+        return {
+          success: false,
+          message: "Impossible d'effectuer le retrait, somme à retirer au dessus du solde disponible."
+        }
+      }
+      const newAccountValue = await prisma.compte.update({
+        data: {
+          montant: actualAmount,
+          updatedIn: new Date()
+        }, where:{idEntreprise: actualAccount.idEntreprise}
+      }) 
+
+      let reference = `RETRAIT_${user.idEntreprise}${Date.now().toString().substring(0,7)}`
+
+      await prisma.transCompte.create({
+        data:{
+          reference,
+          montant,
+          idCompte: newAccountValue.id,
+          type: "RETRAIT",
+          motif
+        }
+      })
+
+      await saveActivity({
+        idUser: user.userId,
+        action: JSON.stringify({type:"Retrait de fond",data:newAccountValue})
+      })
+
+      return {
+        success: true,
+        data: newAccountValue
+      }
+    }catch(error:any){
+      console.log(error)
+      return {
+        success: false,
+        message: "Erreur serveur"
+      }
+    }
+  }
+
+  static async accountValue(user:CurrentUser):Promise<ResponseTransactionPost>{
+    const compte = await prisma.compte.findUnique({where:{idEntreprise:user.idEntreprise}})
+    if(!compte){
+      return {
+        success: false,
+        message: "Compte liée à l'entreprise introuvable."
+      }
+    }
+    return {
+      success:true,
+      data: compte
+    }
+  }
+
+  static async getCompteResultat(currentUser: CurrentUser): Promise<CompteResultat> {
+    const now = new Date();
+    const yearStart = startOfYear(now);
+    const yearEnd = endOfYear(now);
+
+    const transactions = await prisma.transaction.findMany({
+      where: {
+        produit: { idEntreprise: currentUser.idEntreprise },
+        date: { gte: yearStart, lte: yearEnd },
+      },
+    });
+
+    let chiffreAffaires = 0;
+    let coutAchats = 0;
+    let transportFees = 0;
+
+    transactions.forEach((t) => {
+      const montant = t.prixUnitaire * t.quantite;
+      const transport = (t.transport || 0) * t.quantite;
+      console.log(`${t.transport} * ${t.quantite}`)
+      if (t.type === "SORTIE") {
+        chiffreAffaires += montant;
+      } else if (t.type === "ENTREE") {
+        coutAchats += montant;
+        console.log(transport)
+        transportFees += transport;
+      }
+    });
+
+    const margeBrute = chiffreAffaires - coutAchats - transportFees;
+    const margeBrutePourcentage = chiffreAffaires > 0 
+      ? ((margeBrute / chiffreAffaires) * 100).toFixed(1) + "%" 
+      : "0%";
+
+    const valeurAjoutee = margeBrute - transportFees;
+
+    const chargesPersonnel = 0;
+    const autresChargesExternes = 0;
+
+    const ebe = valeurAjoutee - chargesPersonnel - autresChargesExternes;
+
+    const dotationsAmortissements = 0;
+    const resultatExploitation = ebe - dotationsAmortissements;
+
+    const chargesFinancieres = 0;
+    const produitsFinanciers = 0;
+    const resultatAvantImpots = resultatExploitation + produitsFinanciers - chargesFinancieres;
+    const impots = Math.max(0, Math.floor(resultatAvantImpots * 0.3));
+
+    const resultatNet = resultatAvantImpots - impots;
+
+    return {
+      annee: format(now, "yyyy"),
+      chiffreAffaires,
+      depenses:{
+        achats:coutAchats,
+        transport: transportFees
+      },
+      margeBrute,
+      margeBrutePourcentage,
+      valeurAjoutee,
+      ebe,
+      resultatExploitation,
+      resultatNet,
+    };
+  }
+
+
+  static async getBilanComptable(currentUser: CurrentUser): Promise<BilanComptable> {
+    const now = new Date();
+    const yearStart = startOfYear(now);
+    const yearEnd = endOfYear(now);
+
+    const [produits, commandesCreditNonPayees, compte, transactions] = await Promise.all([
+      prisma.produit.findMany({
+        where: { idEntreprise: currentUser.idEntreprise },
+      }),
+      prisma.commande.findMany({
+        where: {
+          produit: { idEntreprise: currentUser.idEntreprise },
+          typePaiement: "CREDIT",
+          factures: { some: { payed: false } },
+        },
+        include: { factures: true, produit: true },
+      }),
+      prisma.compte.findUnique({
+        where: { idEntreprise: currentUser.idEntreprise },
+      }),
+      prisma.transaction.findMany({
+        where: {
+          produit: { idEntreprise: currentUser.idEntreprise },
+          date: { gte: yearStart, lte: yearEnd },
+        },
+      }),
+    ]);
+
+    // Actif : Stock valorisé
+    const stockValorise = produits.reduce((sum, p) => sum + p.quantite * p.prixAchat, 0);
+
+    // Actif : Créances clients (commandes CREDIT non payées)
+    let creancesClients = 0;
+    let totalEnRetard = 0;
+    const commandesNonPayees: Array<{ id: number; montant: number; retard: boolean }> = [];
+
+    commandesCreditNonPayees.forEach((cmd) => {
+      const montant = cmd.quantite * cmd.produit.prixVente;
+      const facture = cmd.factures.find(f => !f.payed);
+
+      if (facture) {
+        creancesClients += montant;
+        const retard = facture.retard;
+        if (retard) totalEnRetard += montant;
+
+        commandesNonPayees.push({ id: cmd.id, montant, retard });
+      }
+    });
+
+    const tresorerie = compte?.montant || 0;
+    const totalActif = stockValorise + creancesClients + tresorerie;
+
+    // Passif
+    const dettesFournisseurs = 0; // À implémenter plus tard si tu ajoutes des dettes fournisseurs
+    const { marge } = this.calculateStats(transactions);
+    const capitauxPropres = tresorerie + marge; // Approximation
+    const totalPassif = dettesFournisseurs + capitauxPropres;
+
+    const bilan = {
+      annee: format(now, "yyyy"),
+      actif: {
+        stockValorise,
+        creancesClients,
+        creancesClientsDetail: {
+          totalNonPaye: creancesClients,
+          totalEnRetard,
+          commandesNonPayees,
+        },
+        tresorerie,
+        totalActif,
+      },
+      passif: {
+        dettesFournisseurs,
+        capitauxPropres,
+        totalPassif,
+      },
+    };
+
+    console.log({bilan})
+
+    return bilan
+  }
 }

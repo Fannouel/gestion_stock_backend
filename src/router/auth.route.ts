@@ -1,10 +1,76 @@
 // src/router/auth.routes.ts
 import { Router, type Request, type Response } from "express";
 import AuthController from "../controller/Auth/AuthController.ts";
-import { authMiddleware } from "../Middlewares/AuthMiddleware.ts";
+import { authAdmin, authMiddleware } from "../Middlewares/AuthMiddleware.ts";
+import multer from "multer";
+import multerS3 from "multer-s3";
+import minioClient from "../utils/upload/minioClient.ts";
 
 const authRouter = Router();
 
+const uploadAvatar = multer({
+  storage: multerS3({
+    s3: minioClient,
+    bucket: "avatar",
+    acl: "public-read",
+    contentType: multerS3.AUTO_CONTENT_TYPE,
+    metadata: (req: Request, file:Express.Multer.File, cb: Function) => {
+      cb(null, { fieldName: file.fieldname });
+    },
+    key: (req: Request, file:Express.Multer.File, cb: Function) => {
+      const ext = file.originalname.split(".").pop();
+      const uniqueName = `${Date.now()}-${Math.round(Math.random() * 1e9)}.${ext}`;
+      cb(null, uniqueName);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB max
+  fileFilter: (req, file:Express.Multer.File, cb) => {
+    const allowed = /jpeg|jpg|png|webp/;
+    if (allowed.test(file.mimetype) && allowed.test(file.originalname.toLowerCase())) {
+      cb(null, true);
+    } else {
+      cb(new Error("Format d'image non autorisé (JPEG, PNG, WebP uniquement)"));
+    }
+  },
+});
+
+/**
+ * @swagger
+ * /auth/upload-avatar:
+ *   post:
+ *     summary: Uploader une photo de profil
+ *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               avatar:
+ *                 type: string
+ *                 format: binary
+ *     responses:
+ *       200:
+ *         description: Upload réussi
+ */
+authRouter.post("/upload-avatar",authAdmin,uploadAvatar.single("avatar"), (req: Request, res: Response) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: "Aucun fichier envoyé" });
+    }
+
+    // L'URL publique de l'image
+    const avatarUrl = `http://127.0.0.1:9000/avatar/${(req.file as any).key}`;
+
+    res.json({ success: true, avatarUrl });
+  } catch (err: any) {
+    console.error("Erreur upload :", err);
+    res.status(400).json({ success: false, message: err.message || "Erreur upload" });
+  }
+});
+
+// ... le reste de ton fichier auth.route.ts inchangé (swagger, autres routes, etc.)
 /**
  * @swagger
  * tags:
@@ -158,7 +224,11 @@ authRouter.post("/login", async (req: Request, res: Response) => {
  *               - email
  *               - password
  *               - idProfession
- *               - role
+ *               - cin
+ *               - sexe
+ *               - situation
+ *               - dateEmbauche
+ *               - enfants
  *             properties:
  *               nom:
  *                 type: string
@@ -178,6 +248,24 @@ authRouter.post("/login", async (req: Request, res: Response) => {
  *                 type: string
  *                 enum: [ADMIN, USER, SUPERADMIN]
  *                 example: "USER"
+ *               situation:
+ *                 type: string
+ *                 enum: [CELIBATAIRE, MARIE]
+ *                 example: "CELIBATAIRE"
+ *               sexe:
+ *                 type: string
+ *                 enum: [HOMME, FEMME]
+ *                 example: "HOMME"
+ *               dateEmbauche:
+ *                 type: string
+ *                 example: "01/01/2021"
+ *               enfants:
+ *                 type: integer
+ *                 example: 1
+ *               cin:
+ *                 type: string
+ *                 example: "111111111111"
+ *                 minLength: 12
  *     responses:
  *       201:
  *         description: Utilisateur créé avec succès

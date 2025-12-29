@@ -201,4 +201,147 @@ financeRouter.get("/revenus/week", authAdmin, async (req: Request, res: Response
   res.status(200).json(bilan);
 });
 
+/**
+ * @swagger
+ * /finance/depot:
+ *   post:
+ *     summary: Dépot de fond
+ *     tags: [Finance]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - montant
+ *             properties:
+ *               montant:
+ *                 type: number
+ *                 example: 100000
+ *     responses:
+ *       200:
+ *         description: Dépot réussie
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Compte'
+ */
+financeRouter.post('/depot',authAdmin,async(req: Request, res: Response) => {
+  const deposit = await FinanceController.deposit(req.body,req.currentUser!);
+  res.status(200).json(deposit);
+})
+
+/**
+ * @swagger
+ * /finance/retrait:
+ *   post:
+ *     summary: Retrait de fond
+ *     tags: [Finance]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - montant
+ *             properties:
+ *               montant:
+ *                 type: number
+ *                 example: 100000
+ *     responses:
+ *       200:
+ *         description: Dépot réussie
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Compte'
+ */
+financeRouter.post('/retrait',authAdmin,async(req: Request, res: Response) => {
+  const retrait = await FinanceController.withdraw(req.body,req.currentUser!);
+  res.status(200).json(retrait);
+})
+
+/**
+ * @swagger
+ * /finance/account:
+ *   get:
+ *     summary: Données du compte
+ *     tags: [Finance]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - montant
+ *             properties:
+ *               montant:
+ *                 type: number
+ *                 example: 100000
+ *     responses:
+ *       200:
+ *         description: Données du compte récupérées
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Compte'
+ */
+financeRouter.get('/account',authAdmin,async(req: Request, res: Response) => {
+  const compte = await FinanceController.accountValue(req.currentUser!);
+  res.status(200).json(compte);
+})
+
+// NOUVEAU : Compte de résultat
+/**
+ * @swagger
+ * /finance/compte-resultat:
+ *   get:
+ *     summary: Compte de résultat annuel (année en cours)
+ *     tags: [Finance]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Compte de résultat détaillé avec soldes intermédiaires
+ */
+financeRouter.get("/compte-resultat", authAdmin, async (req: Request, res: Response) => {
+  try {
+    const compteResultat = await FinanceController.getCompteResultat(req.currentUser!);
+    res.status(200).json(compteResultat);
+  } catch (error: any) {
+    res.status(500).json({ 
+      message: "Erreur lors du calcul du compte de résultat", 
+      error: error.message 
+    });
+  }
+});
+
+// NOUVEAU : Bilan comptable avec créances clients
+/**
+ * @swagger
+ * /finance/bilan-comptable:
+ *   get:
+ *     summary: Bilan comptable simplifié (année en cours) avec créances clients (crédit non payé)
+ *     tags: [Finance]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Bilan comptable détaillé
+ */
+financeRouter.get("/bilan-comptable", authAdmin, async (req: Request, res: Response) => {
+  try {
+    const bilan = await FinanceController.getBilanComptable(req.currentUser!);
+    res.status(200).json(bilan);
+  } catch (error: any) {
+    res.status(500).json({ 
+      message: "Erreur lors du calcul du bilan comptable", 
+      error: error.message 
+    });
+  }
+});
+
 export default financeRouter;

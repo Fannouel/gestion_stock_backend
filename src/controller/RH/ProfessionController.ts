@@ -25,6 +25,7 @@ export default class ProfessionController{
         const {poste,salaire,idEntreprise} = data
 
         const concerned = await prisma.profession.findFirst({where:{poste,idEntreprise,salaire}})
+        const reference = `PRO${Date.now().toString().substring(0,7)}#E${idEntreprise}`
 
         if(!concerned){
 
@@ -33,14 +34,15 @@ export default class ProfessionController{
                     data:{
                         poste,
                         salaire,
-                        idEntreprise
+                        idEntreprise,
+                        reference
                     }
                 })
     
-                await saveActivity({
-                    idUser: user.userId,
-                    action:JSON.stringify({type:"Ajout profession",data:profession})
-                })
+                // await saveActivity({
+                //     idUser: user.userId,
+                //     action:JSON.stringify({type:"Ajout profession",data:profession})
+                // })
     
                 return {
                     success: true,
@@ -196,6 +198,34 @@ export default class ProfessionController{
             return {
                 success: false,
                 message: `La profession ayant l'id ${id} est introuvable.`
+            }
+        }
+    }
+
+    static async professionByReference(reference:string):Promise<ResponseProfession>{
+        try{
+            const profession = await prisma.profession.findUnique(
+                {
+                    where:{reference},
+                    include:{
+                        utilisateurs:{
+                            select:{
+                                nom:true,
+                                email:true
+                            }
+                        }
+                    }
+                }
+            )
+            return {
+                success:true,
+                data: profession as any
+            }
+        }catch(error:any){
+            console.log(error.message)
+            return {
+                success: false,
+                message: `La profession ayant la reference ${reference} est introuvable.`
             }
         }
     }

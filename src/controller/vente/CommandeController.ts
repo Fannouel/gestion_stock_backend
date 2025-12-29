@@ -3,7 +3,7 @@ import { TransactionController } from "../stock/transactionsController.ts";
 import type { CurrentUser, NewCommande } from "../../interfaces/interfaces.ts";
 import { saveActivity } from "../../utils/History/HistorySaver.ts";
 import { save } from "../../utils/Archives/ArchiveSaver.ts";
-import { isBefore } from "date-fns";
+import { isBefore, isToday } from "date-fns";
 
 const prisma:PrismaClient = new PrismaClient()
 
@@ -63,15 +63,20 @@ export default class CommandeController{
      */
     static async create(data:NewCommande,user:CurrentUser):Promise<ResponseCommande>{
 
-        const {idProduit,quantite,client,datePaiement} = data
+        let {idProduit,quantite,client,datePaiement,typePaiement,reference} = data
 
         const clientCommand = await this.resolveClient(client,user.idEntreprise)
 
-        if(isBefore(new Date(datePaiement),new Date())){
+        if(!isToday(new Date(datePaiement)) && isBefore(new Date(datePaiement),new Date())){
             return {
                 success: false,
                 message: "La date de paiement ne doit pas être au passé."
             }
+        }
+
+        const dateRef = Date.now().toString().substring(0,6)
+        if(!reference){
+            reference = `COM${dateRef}C${clientCommand.id}P${idProduit}`
         }
 
         // Ajout commande
@@ -82,7 +87,9 @@ export default class CommandeController{
                     quantite,
                     idClient:clientCommand.id,
                     valide:false,
-                    datePaiement: new Date(datePaiement) //Date prévue pour le paiement du commande
+                    datePaiement: new Date(datePaiement),
+                    reference,
+                    typePaiement
                 },
                 include:{
                     factures:true
@@ -90,7 +97,7 @@ export default class CommandeController{
             }
         )
 
-        const numero = `F${Date.now().toString().substring(0,6)}-C${clientCommand.id}-P${idProduit}`
+        const numero = `FACT${dateRef}C${clientCommand.id}P${idProduit}`
 
         /**
          * Mise à jour dans le stock
@@ -122,8 +129,8 @@ export default class CommandeController{
         const facture = await prisma.facture.create({
             data:{
                 idCommande: newCommand.id,
-                datePaiement: new Date(0), // Date du versement du montant du commande
-                payed:false,
+                datePaiement: new Date(datePaiement),
+                payed:isToday(new Date(datePaiement)),
                 retard:false,
                 numero
             }

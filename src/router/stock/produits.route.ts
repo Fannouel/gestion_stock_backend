@@ -286,8 +286,6 @@ ProduitRouter.get("/:id", authMiddleware, validateProductId, async (req: Request
  *             properties:
  *               nom:
  *                 type: string
- *               numero:
- *                 type: string
  *               prixAchat:
  *                 type: number
  *               prixVente:

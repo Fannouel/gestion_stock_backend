@@ -49,15 +49,15 @@ export default class EntrepriseController{
     
                 await prisma.entreprise.update({where:{id:entreprise.id},data:{idCompte:compte.id}})
     
-                await saveActivity({
-                    idUser:user.userId,
-                    action:JSON.stringify({type:"Création de compte ID "+compte.id,data:compte})
-                })
+                // await saveActivity({
+                //     idUser:user.userId,
+                //     action:JSON.stringify({type:"Création de compte ID "+compte.id,data:compte})
+                // })
     
-                 await saveActivity({
-                    idUser:user.userId,
-                    action:JSON.stringify({type:"Ajout de l'entreprise "+entreprise.nom,data:entreprise})
-                })
+                //  await saveActivity({
+                //     idUser:user.userId,
+                //     action:JSON.stringify({type:"Ajout de l'entreprise "+entreprise.nom,data:entreprise})
+                // })
     
                 return {
                     success: true,

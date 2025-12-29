@@ -4,7 +4,7 @@ import { PrismaClient, type Utilisateur } from "../../generated/prisma/index.js"
 import jwt from "jsonwebtoken";
 import type { CurrentUser, LoginPayload, LoginResponse } from "../../interfaces/interfaces.ts";
 import AuthenticationTracker from "../../utils/tasks/AuthenticationTracker.ts";
-import { addDays } from "date-fns";
+import { addDays, startOfMonth } from "date-fns";
 import { sendPasswordResetEmail } from "../../utils/Mail/Mailer.ts";
 import { saveActivity } from "../../utils/History/HistorySaver.ts";
 
@@ -43,6 +43,14 @@ export default class AuthController {
       }
     });
 
+    const abonnement = await prisma.abonnement.findFirst({
+      where:{
+        endDate:{
+          gte: startOfMonth(new Date())
+        }
+      }
+    })
+
     if (!user) {
       return {
         success:false,
@@ -76,7 +84,8 @@ export default class AuthController {
             email: user.email,
             role: user.role,
             profession: user.profession
-          }
+          },
+          subscribed: !abonnement ? false : true
         }
       }
     } else {
@@ -102,8 +111,13 @@ export default class AuthController {
     password: string;
     idProfession: number;
     role: "ADMIN" | "USER" | "SUPERADMIN";
+    sexe: "HOMME" | "FEMME";
+    cin : string;
+    dateEmbauche: Date;
+    situation: "CELIBATAIRE" | "MARIE";
+    enfants: number;
   }): Promise<ResponseUser> {
-    const { nom, email, password, idProfession, role } = data;
+    const { nom, email, password, idProfession, role, cin, sexe,dateEmbauche, situation, enfants=0 } = data;
 
     // Vérifier si l'email existe déjà
     const existingUser = await prisma.utilisateur.findUnique({
@@ -117,8 +131,32 @@ export default class AuthController {
       }
     }
 
+    // Vérifier si le CIN existe déjà
+    const existingUserByCIN = await prisma.utilisateur.findUnique({
+      where: { email }
+    });
+
+    if (existingUserByCIN) {
+      return {
+        success: false,
+        message: "Assurez que votre CIN soit valide."
+      }
+    }
+
+    const profession = await prisma.profession.findUnique({where:{id:idProfession}})
+
+    if(!profession){
+      return {
+        success: false,
+        message: "Profession introuvable."
+      }
+    }
+
     // Hasher le mot de passe
     const hashedPassword = await hash(password, 12);
+
+    // Créer une matriculation
+    const matricule = `${profession.poste.toUpperCase().substring(0,3)}${(Math.random() * 1000).toFixed(0)}E${profession.idEntreprise}`
 
     // Créer l'utilisateur
     const newUser = await prisma.utilisateur.create({
@@ -127,7 +165,13 @@ export default class AuthController {
         email,
         mdp: hashedPassword,
         idProfession,
-        role
+        role,
+        matricule,
+        cin,
+        sexe,
+        situation,
+        dateEmbauche: new Date(dateEmbauche),
+        enfants
       },
       include: {
         profession: true

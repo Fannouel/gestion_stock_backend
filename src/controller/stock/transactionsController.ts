@@ -43,7 +43,7 @@ export class TransactionController {
     const compte = await prisma.compte.findUnique({where:{idEntreprise:user.idEntreprise}})
     let solde = compte?.montant
 
-    const ref = `${type.substring(0,1)}${Date.now().toString().substring(3,8)}`
+    const ref = `${type.substring(0,1)}${Date.now().toString()}`
     let typeMouvement = ""
 
     const newTransaction = await prisma.$transaction(async (tx:any) => {

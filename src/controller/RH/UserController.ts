@@ -43,13 +43,17 @@ export const getUserById = async (id: number, user:CurrentUser): Promise<User> =
 }
 
 export const createNewUser = async (newUser: UserPost): Promise<User> => {
+
+    const matricule = `M${Math.random()*1000}P${newUser.idProfession}`
+
     return await prisma.utilisateur.create({
         data: {
             nom: newUser.nom,
             email: newUser.email,
             mdp: await hash(newUser.mdp, 12),
             idProfession: newUser.idProfession,
-            role: newUser.role
+            role: newUser.role,
+            matricule
         },
         select: {
             nom: true,

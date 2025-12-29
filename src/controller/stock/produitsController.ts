@@ -38,77 +38,87 @@ export class ProduitController {
    * @returns 
    */
   static async create(data: ProduitCreateInput, user: CurrentUser): Promise<ResponseProduit> {
-    const { numero, nom, prix, vente = 0, transport = 0, type, quantite = 0 ,idEntreprise} = data;
 
-    /**
-     * Ajout du produit
-     * @newProduct Requete creation produit
-     */
-    const newProduct = await prisma.produit.create({
-      data: {
-        numero,
-        nom,
-        prixAchat:prix,
-        prixVente:vente,
-        type,
-        quantite,
-        idEntreprise
-      },
-    });
-
-    /**
-     * Création de la transaction
-     * @genRef Référence de la transaction
-     */
-    let genRef = `TE${Date.now().toString().substring(0,6)}`
-
-    const newProductTransaction = await prisma.transaction.create({
-      data:{
-        produitId : newProduct.id,
-        type: "ENTREE",
-        quantite,
-        date: new Date(),
-        ref: genRef,
-        prixUnitaire: prix,
-        transport: transport * quantite
+    try{
+      const { numero, nom, prix, vente = 0, transport = 0, type, quantite = 0 ,idEntreprise} = data;
+  
+      console.log(data)
+  
+      let prixProduit = quantite * (prix + transport)
+  
+      const compte = await prisma.compte.findUnique({
+        where:{idEntreprise:user.idEntreprise}
+      })
+      const solde = compte?.montant!
+  
+      if(solde<prixProduit){
+        return {
+          success: false,
+          message:  `Solde insufissant solde: ${solde!}, Achat: ${prixProduit}`
+        };
       }
-    })
-
-
-    let prixProduit = quantite * (prix + transport)
-
-    const compte = await prisma.compte.findUnique({
-      where:{idEntreprise:user.idEntreprise}
-    })
-    const solde = compte?.montant!
-
-    if(solde<prixProduit){
+  
+      /**
+       * Ajout du produit
+       * @newProduct Requete creation produit
+       */
+      const newProduct = await prisma.produit.create({
+        data: {
+          numero,
+          nom,
+          prixAchat:prix,
+          prixVente:vente,
+          type,
+          quantite,
+          idEntreprise
+        },
+      });
+  
+      /**
+       * Création de la transaction
+       * @genRef Référence de la transaction
+       */
+      let genRef = `TE${Date.now().toString().substring(0,6)}`
+  
+      const newProductTransaction = await prisma.transaction.create({
+        data:{
+          produitId : newProduct.id,
+          type: "ENTREE",
+          quantite,
+          date: new Date(),
+          ref: genRef,
+          prixUnitaire: prix,
+          transport: transport * quantite
+        }
+      })
+      
+      const compteUpdated = await prisma.compte.update({where:{idEntreprise:user.idEntreprise},data:{montant:solde - prixProduit}})
+  
+      await saveActivity({
+        idUser: user.userId,
+        action: JSON.stringify({type:"Ajout de produit",data:{...newProduct}}),
+      });
+  
+      await saveActivity({
+        idUser: user.userId,
+        action: JSON.stringify({type:"Approvisionnement ",data:{...newProductTransaction}}),
+      });
+  
+       await saveActivity({
+        idUser: user.userId,
+        action: JSON.stringify({type:"Mise à jour du compte ",data:{...compteUpdated}}),
+      });
+  
+      return {
+        success: true,
+        data: newProduct
+      }
+    }catch(error){
+      console.log(error)
       return {
         success: false,
-        message:  `Solde insufissant solde: ${solde!}, Achat: ${prixProduit}`
-      };
-    }
-    
-    const compteUpdated = await prisma.compte.update({where:{idEntreprise:user.idEntreprise},data:{montant:solde - prixProduit}})
-
-    await saveActivity({
-      idUser: user.userId,
-      action: JSON.stringify({type:"Ajout de produit",data:{...newProduct}}),
-    });
-
-    await saveActivity({
-      idUser: user.userId,
-      action: JSON.stringify({type:"Approvisionnement ",data:{...newProductTransaction}}),
-    });
-
-     await saveActivity({
-      idUser: user.userId,
-      action: JSON.stringify({type:"Mise à jour du compte ",data:{...compteUpdated}}),
-    });
-
-    return {
-      success: true,
-      data: newProduct
+        message: "Vérifiez si le numero de produit est déjà existant."
+      }
     }
   }
 

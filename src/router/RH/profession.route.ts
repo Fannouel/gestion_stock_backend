@@ -76,7 +76,7 @@ professionRouter.get('/id/:id',allAdmin,async (req:Request,res:Response)=>{
  *       200:
  *         description: Profession créée
  */
-professionRouter.post('/',allAdmin,async (req:Request,res:Response)=>{
+professionRouter.post('/',async (req:Request,res:Response)=>{
     const {poste,salaire,idEntreprise} = req.body
     if(poste.trim()!=="" && !isNaN(salaire)){
         const profession = await ProfessionController.addNewProfession({poste,salaire,idEntreprise},req.currentUser!)

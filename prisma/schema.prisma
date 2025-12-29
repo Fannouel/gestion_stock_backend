@@ -14,12 +14,13 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model CompanyMailer{
-  id  Int   @id   @default(autoincrement())
-  email   String  @unique
-  password  String
+model CompanyMailer {
+  id       Int    @id @default(autoincrement())
+  email    String @unique
+  password String
 
-  entreprise  Entreprise  @relation(fields: [email],references: [email])
+  entreprise Entreprise @relation(fields: [email], references: [email])
+
   @@index([email])
   @@map("companymailer")
 }
@@ -29,71 +30,78 @@ enum TransType {
   DEPOT
 }
 
-model TransCompte{
-  id    Int   @id @default(autoincrement())
-  reference   String @unique
+model TransCompte {
+  id        Int       @id @default(autoincrement())
+  reference String    @unique
   montant   Int
-  type  TransType
+  type      TransType
   idCompte  Int
+  dateTrans DateTime  @default(now())
+  motif     String
 
-  compte  Compte  @relation(fields: [idCompte],references: [id])
+  compte Compte @relation(fields: [idCompte], references: [id])
+
   @@map("transcompte")
 }
 
-model Compte{
-  id  Int   @id @default(autoincrement())
-  montant   Int
-  idEntreprise  Int @unique
+model Compte {
+  id           Int @id @default(autoincrement())
+  montant      Int
+  idEntreprise Int @unique
 
-  updatedIn DateTime @default(now())
-  entreprise  Entreprise @relation(fields: [idEntreprise],references: [id])
-  @@map("compte")
+  updatedIn    DateTime      @default(now())
+  entreprise   Entreprise    @relation(fields: [idEntreprise], references: [id])
   transComptes TransCompte[]
+
+  @@map("compte")
 }
 
-model Entreprise{
-  id  Int   @id   @default(autoincrement())
-  nom String
-  email String  @unique
-  ref   String
+model Entreprise {
+  id       Int    @id @default(autoincrement())
+  nom      String
+  email    String @unique
+  ref      String @unique
   activite String
-  idCompte  Int @unique
+  idCompte Int    @unique
 
-  clients Client[]
-  professions Profession[]
-  produits Produit[]
-
-  @@map("entreprises")
-  @@index([email])
+  clients        Client[]
+  professions    Profession[]
+  produits       Produit[]
   companyMailers CompanyMailer[]
-  abonnements Abonnement[]
-  compte  Compte?
+  abonnements    Abonnement[]
+  compte         Compte?
+  formations     Formation[]
+
+  @@index([email])
+  @@map("entreprises")
 }
-enum DureeAbonnement{
+
+enum DureeAbonnement {
   MENSUELLE
   ANNUELLE
 }
 
-model Offre{
-  id  Int  @id  @default(autoincrement())
-  duree DureeAbonnement
-  montant Int
-  services  String 
+model Offre {
+  id          Int             @id @default(autoincrement())
+  duree       DureeAbonnement
+  montant     Int
+  services    String
+  abonnements Abonnement[]
 
   @@map("offre")
-  abonnements Abonnement[]
 }
 
-model Abonnement{
-  id  Int   @id @default(autoincrement())
-  reference String @unique
-  idOffre   Int
-  idEntreprise  Int
-  date    DateTime
-  endDate  DateTime
+model Abonnement {
+  id           Int      @id @default(autoincrement())
+  reference    String   @unique
+  idOffre      Int
+  idEntreprise Int
+  date         DateTime
+  endDate      DateTime
 
-  offre   Offre   @relation(fields: [idOffre],references: [id])
-  entreprise  Entreprise @relation(fields: [idEntreprise],references: [id])
+  offre      Offre      @relation(fields: [idOffre], references: [id])
+  entreprise Entreprise @relation(fields: [idEntreprise], references: [id])
+
   @@map("abonnement")
 }
 
@@ -103,102 +111,142 @@ enum Role {
   USER
 }
 
-model Utilisateur {
-  id        Int       @id @default(autoincrement())
-  nom       String
-  email     String    @unique
-  mdp       String
-  role      Role
-  idProfession  Int
-  
-  profession  Profession @relation(fields: [idProfession],references: [id])
-  pointages Pointage[]
-  activities Activities[]
-
-  @@map("utilisateurs")
-  authentications Authentications[]
-  conges Conge[]
+enum Sexe {
+  HOMME
+  FEMME
 }
 
-model Conge{
-  id    Int @id @default(autoincrement())
-  idUser  Int
-  dateDebut DateTime
-  dateFin DateTime
+enum Situation {
+  MARIE
+  CELIBATAIRE
+}
 
-  utilisateur Utilisateur @relation(fields: [idUser],references: [id])
+model Utilisateur {
+  id           Int       @id @default(autoincrement())
+  nom          String
+  email        String    @unique
+  matricule    String    @unique
+  cin          String    @unique
+  sexe         Sexe 
+  situation    Situation
+  enfants      Int       @default(0)
+  mdp          String
+  role         Role
+  avatar       String    @default("http://localhost:9000/images/avatar.png")
+  idProfession Int
+  dateEmbauche DateTime
+
+  profession      Profession        @relation(fields: [idProfession], references: [id])
+  pointages       Pointage[]
+  activities      Activities[]
+  authentications Authentications[]
+  conges          Conge[]
+  suiviFormations SuiviFormation[]
+  cnaps           Cnaps[]
+
+  @@map("utilisateurs")
+}
+
+enum TypeConge {
+  MALADIE
+  SIMPLE
+  FERIE
+}
+
+model Conge {
+  id        Int       @id @default(autoincrement())
+  idUser    Int
+  dateDebut DateTime
+  dateFin   DateTime
+  type      TypeConge
+  valide    Boolean  @default(false)
+
+  utilisateur Utilisateur @relation(fields: [idUser], references: [id])
+
   @@map("conge")
 }
 
-model Client{
-  id  Int @id @default(autoincrement())
-  nom  String
-  email String @unique
-  telephone String
+model Client {
+  id           Int    @id @default(autoincrement())
+  nom          String
+  email        String @unique
+  telephone    String
   idEntreprise Int
 
-  entreprise  Entreprise @relation(fields: [idEntreprise],references: [id])
-  commandes Commande[]
-  
+  entreprise Entreprise @relation(fields: [idEntreprise], references: [id])
+  commandes  Commande[]
+
   @@map("clients")
 }
 
 model Produit {
-  id          Int       @id @default(autoincrement())
-  numero      String    @unique // ex: REF001
-  nom         String
-  prixAchat   Int       @default(0)// prix unitaire de référence (en centimes pour éviter les floats)
-  prixVente   Int       @default(0)
-  type        String    // ex: "électronique", "alimentaire", etc.
-  quantite    Int       @default(0) // stock actuel
+  id           Int      @id @default(autoincrement())
+  numero       String   @unique // ex: REF001
+  nom          String
+  prixAchat    Int      @default(0) // prix unitaire de référence (en centimes pour éviter les floats)
+  prixVente    Int      @default(0)
+  type         String // ex: "électronique", "alimentaire", etc.
+  quantite     Int      @default(0) // stock actuel
+  transport    Int      @default(0)
   idEntreprise Int
+  timestamp    DateTime @default(now())
 
-  entreprise  Entreprise @relation(fields: [idEntreprise],references: [id])
+  entreprise   Entreprise    @relation(fields: [idEntreprise], references: [id])
   transactions Transaction[]
-  commandes Commande[]
+  commandes    Commande[]
+
   @@map("produits")
 }
 
-model Commande{
-  id  Int   @id @default(autoincrement())
-  idProduit Int
-  idClient  Int
-  quantite  Int
-  valide  Boolean
-  date  DateTime @default(now())
-  datePaiement  DateTime
-
-  produit Produit @relation(fields: [idProduit],references: [id])
-  client  Client  @relation(fields: [idClient],references: [id])
-  
-  @@map("commandes")
-  factures Facture[]
+enum PayType {
+  CASH
+  CREDIT
+  CHECK
 }
 
-model Facture{
-  id  Int   @id   @default(autoincrement())
-  numero String @unique
-  idCommande  Int
-  datePaiement  DateTime
-  payed   Boolean
-  retard  Boolean
+model Commande {
+  id           Int      @id @default(autoincrement())
+  idProduit    Int
+  idClient     Int
+  quantite     Int
+  valide       Boolean
+  date         DateTime @default(now())
+  datePaiement DateTime
+  typePaiement PayType
+  reference    String   @unique
 
-  commande  Commande  @relation(fields: [idCommande],references: [id])
+  produit  Produit   @relation(fields: [idProduit], references: [id])
+  client   Client    @relation(fields: [idClient], references: [id])
+  factures Facture[]
+
+  @@map("commandes")
+}
+
+model Facture {
+  id           Int      @id @default(autoincrement())
+  numero       String   @unique
+  idCommande   Int
+  datePaiement DateTime
+  payed        Boolean
+  retard       Boolean
+
+  commande Commande @relation(fields: [idCommande], references: [id])
+
   @@map("facture")
 }
 
 model Transaction {
-  id              Int       @id @default(autoincrement())
-  type            TransactionType
-  quantite        Int
-  prixUnitaire    Int       // prix au moment de la transaction
-  date            DateTime  @default(now())
-  produitId       Int
-  ref             String    @default("")
-  transport       Int?      @default(0)
+  id           Int             @id @default(autoincrement())
+  type         TransactionType
+  quantite     Int
+  prixUnitaire Int // prix au moment de la transaction
+  date         DateTime        @default(now())
+  produitId    Int
+  ref          String          @unique
+  transport    Int?            @default(0)
 
   // Relations
-  produit         Produit     @relation(fields: [produitId], references: [id])
+  produit Produit @relation(fields: [produitId], references: [id])
 
   @@index([produitId])
   @@index([date])
@@ -212,43 +260,46 @@ enum TransactionType {
 }
 
 model Pointage {
-  id  Int   @id @default(autoincrement())
-  in  DateTime
-  out DateTime
-  duration Int @default(0)
-  idUser  Int
+  id       Int      @id @default(autoincrement())
+  in       DateTime
+  out      DateTime
+  duration Int      @default(0)
+  idUser   Int
 
-  utilisateur Utilisateur @relation(fields: [idUser],references: [id])
-  
+  utilisateur Utilisateur @relation(fields: [idUser], references: [id])
+
   @@map("pointages")
 }
 
 model Profession {
-  id  Int   @id @default(autoincrement())
-  poste String
-  salaire Int
-  idEntreprise  Int
+  id           Int    @id @default(autoincrement())
+  poste        String
+  salaire      Int
+  idEntreprise Int
+  reference    String @unique
 
   utilisateurs Utilisateur[]
-  entreprise  Entreprise @relation(fields: [idEntreprise],references: [id])
+  entreprise   Entreprise    @relation(fields: [idEntreprise], references: [id])
+
   @@map("professions")
 }
 
 //  Securité et traçabilité
 
-model Activities{
-  id  Int @id @default(autoincrement())
-  idUser  Int
-  action   String
-  date    DateTime
-  superAdmin  Boolean
+model Activities {
+  id         Int      @id @default(autoincrement())
+  idUser     Int
+  action     String
+  date       DateTime
+  superAdmin Boolean
 
-  user  Utilisateur @relation(fields: [idUser], references: [id])
-  @@map("activites")
+  user     Utilisateur @relation(fields: [idUser], references: [id])
   archives Archives[]
+
+  @@map("activites")
 }
 
-enum DataType{
+enum DataType {
   USER
   PROFESSION
   PRODUCT
@@ -256,43 +307,44 @@ enum DataType{
   COMMAND
 }
 
-model Archives{
-  id    Int   @id @default(autoincrement())
-  idActivity  Int
-  dataType  DataType
-  data  String
-  date  DateTime
-  expiration  DateTime
+model Archives {
+  id         Int      @id @default(autoincrement())
+  idActivity Int
+  dataType   DataType
+  data       String
+  date       DateTime
+  expiration DateTime
 
+  activite Activities @relation(fields: [idActivity], references: [id])
 
-  activite Activities @relation(fields: [idActivity],references: [id])
   @@map("archives")
 }
 
-model Authentications{
-  id  Int @id @default(autoincrement())
-  idUser  Int
+model Authentications {
+  id     Int @id @default(autoincrement())
+  idUser Int
 
-  ipAddress   String?
-  userAgent   String?
-  loginAt     DateTime  @default(now())
-  logoutAt    DateTime?
-  token       String?  
-  success     Boolean   @default(true)
+  ipAddress String?
+  userAgent String?
+  loginAt   DateTime  @default(now())
+  logoutAt  DateTime?
+  token     String?
+  success   Boolean   @default(true)
 
-  user  Utilisateur @relation(fields: [idUser],references: [id])
+  user Utilisateur @relation(fields: [idUser], references: [id])
+
   @@map("authentications")
 }
 
-model BlackListedTokens{
-  id  Int @id @default(autoincrement())
-  token String
+model BlackListedTokens {
+  id      Int      @id @default(autoincrement())
+  token   String
   expired DateTime
 
   @@map("blacklist")
 }
 
-model PasswordReset{
+model PasswordReset {
   id        Int      @id @default(autoincrement())
   email     String
   code      String   @unique
@@ -303,4 +355,145 @@ model PasswordReset{
   @@index([email])
   @@index([code])
   @@map("passwordreset")
+}
+
+// ====================
+// FORMATIONS EN LIGNE 
+// ====================
+enum FormatLecon {
+  TEXTE // Markdown ou HTML
+  VIDEO
+  IMAGE
+}
+
+enum StatutSuivi {
+  NON_COMMENCE
+  EN_COURS
+  TERMINE
+  CERTIFIE
+}
+
+// Une formation (peut être privée à une entreprise ou publique à toutes)
+model Formation {
+  id           Int     @id @default(autoincrement())
+  titre        String
+  description  String?
+  miniature    String? // URL de la vignette (optionnel)
+  dureeMinutes Int     @default(0)
+  estPublique  Boolean @default(false) // true = accessible à toutes les entreprises
+
+  // Si estPublique = false → appartient à une seule entreprise
+  idEntreprise Int?
+  entreprise   Entreprise? @relation(fields: [idEntreprise], references: [id])
+
+  lecons Lecon[]
+  suivis SuiviFormation[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([estPublique])
+  @@index([idEntreprise])
+  @@map("formations")
+}
+
+// Une leçon = un bout de contenu (texte, vidéo ou image)
+model Lecon {
+  id          Int         @id @default(autoincrement())
+  idFormation Int
+  titre       String
+  ordre       Int // pour trier l’affichage
+  format      FormatLecon
+
+  // Champs remplis selon le format
+  contenuTexte String? @db.Text // Markdown ou HTML si format = TEXTE
+  urlVideo     String? // lien direct ou S3/MinIO (HLS, MP4, YouTube, Vimeo…)
+  urlImage     String? // si format = IMAGE
+
+  formation   Formation    @relation(fields: [idFormation], references: [id])
+  paragraphes Paragraphe[]
+
+  @@unique([idFormation, ordre])
+  @@map("lecons")
+}
+
+model Paragraphe {
+  id           Int    @id @default(autoincrement())
+  titre        String
+  texte        String @db.Text
+  fichierMedia String
+  idLecon      Int
+  lecon        Lecon  @relation(fields: [idLecon], references: [id])
+
+  @@map("paragraphe")
+}
+
+// Progression + suivi de chaque employé sur chaque formation
+model SuiviFormation {
+  id            Int @id @default(autoincrement())
+  idUtilisateur Int
+  idFormation   Int
+
+  statut              StatutSuivi @default(NON_COMMENCE)
+  progressionPourcent Int         @default(0) // 0 → 100
+  tempsPasseSecondes  Int         @default(0)
+  derniereLecon       Int         @default(0) // ordre de la dernière leçon vue
+  dateDebut           DateTime?
+  dateCompletion      DateTime?
+  certificatDelivre   Boolean     @default(false)
+  lienCertificat      String?
+
+  utilisateur Utilisateur @relation(fields: [idUtilisateur], references: [id])
+  formation   Formation   @relation(fields: [idFormation], references: [id])
+
+  @@unique([idUtilisateur, idFormation])
+  @@map("suivi_formations")
+}
+
+enum SyncDataType {
+  USER
+  PROFESSION
+  PRODUCT
+  TRANSACTION
+  COMMAND
+  CLIENT
+  FACTURE
+  ACTIVITY
+  ARCHIVE
+}
+
+enum SyncAction {
+  ADD
+  UPDATE
+  DELETE
+}
+
+model SyncTable {
+  id           Int          @id @default(autoincrement())
+  dataType     SyncDataType
+  data         String       @db.Text
+  idEntreprise Int
+  action       SyncAction
+  createdAt    DateTime     @default(now())
+
+  @@map("synctable")
+}
+
+model Cnaps {
+  id               Int      @id @default(autoincrement())
+  idUser           Int
+  mois             String
+  montantEmploye   Float
+  montantEmployeur Float
+  total            Float
+  datePaiement     DateTime
+  reference        String   @unique
+  notes            String?
+
+  utilisateur Utilisateur @relation(fields: [idUser], references: [id])
+
+  @@unique([idUser, mois]) // Un seul paiement par mois par employé
+  @@index([mois])
+  @@index([idUser])
+  @@map("cnaps")
 }
