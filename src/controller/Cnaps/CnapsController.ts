@@ -47,8 +47,8 @@ export default class CnapsController{
                 data:{
                     idUser,
                     numeroCnaps: newCnapsNumber,
-                    montantEmploye: (poste.salaire * 0.08),
-                    montantEmployeur: (poste.salaire * 0.1)
+                    montantEmploye: (poste.salaire * 0.01),
+                    montantEmployeur: (poste.salaire * 0.13)
                 }
             })
 
