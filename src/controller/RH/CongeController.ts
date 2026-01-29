@@ -173,7 +173,7 @@ export default class CongeController {
         dateDebut: debut,
         dateFin: fin,
         motif,
-        valide: type === PrismaTypeConge.FERIE, // Férié auto-validé
+        valide: type === PrismaTypeConge.FERIE,
       },
       include: {
         utilisateur: {

@@ -36,13 +36,18 @@ export const getUserById = async (id: number, user:CurrentUser): Promise<User> =
         select: {
             nom: true,
             email: true,
+            cnaps:true,
+            numeroCnaps:true,
             profession:true,
-            activities:true
+            activities:true,
+            cin:true,
+            dateEmbauche:true,
+            boolcnaps:true
         }
     });
 }
 
-export const createNewUser = async (newUser: UserPost): Promise<User> => {
+/**export const createNewUser = async (newUser: UserPost): Promise<User> => {
 
     const matricule = `M${Math.random()*1000}P${newUser.idProfession}`
 
@@ -70,7 +75,7 @@ export const createNewUser = async (newUser: UserPost): Promise<User> => {
             }
         }
     })
-}
+}*/
 
 /**
  * Liste les employés ABSENTS aujourd'hui
@@ -169,7 +174,7 @@ export const presents = async (currentUser: CurrentUser) => {
 };
 
 
-export const faireConge = async (id:number,data:{debut:Date,fin:Date},user:CurrentUser)=>{
+export const faireConge = async (id:number,data:{debut:Date,fin:Date,type:"FERIE"|"MALADIE"|"SIMPLE"},user:CurrentUser)=>{
     const personnel = await prisma.utilisateur.findUnique({
         where:{id,profession:{idEntreprise:user.idEntreprise}}
     })
@@ -181,7 +186,8 @@ export const faireConge = async (id:number,data:{debut:Date,fin:Date},user:Curre
             data:{
                 idUser:personnel.id,
                 dateDebut: new Date(data.debut),
-                dateFin: new Date(data.fin)
+                dateFin: new Date(data.fin),
+                type: data.type
             }
         })
 

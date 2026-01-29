@@ -6,7 +6,10 @@
   "type": "module",
   "scripts": {
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
-    "start": "nodemon src/index.ts"
+    "start": "npx nodemon src/index.ts",
+    "build": "tsc",                         
+    "dev": "npx nodemon --exec npx ts-node src/index.ts",       
+    "dev:debug": "npx nodemon --exec npx ts-node --inspect=0.0.0.0:9229 src/index.ts"
   },
   "author": "",
   "license": "ISC",
@@ -15,6 +18,7 @@
     "@aws-sdk/lib-storage": "^3.958.0",
     "@prisma/client": "^6.18.0",
     "@types/swagger-ui-express": "^4.1.8",
+    "axios": "^1.13.2",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.5",
     "date-fns": "^4.1.0",

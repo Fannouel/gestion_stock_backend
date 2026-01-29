@@ -71,6 +71,7 @@ model Entreprise {
   abonnements    Abonnement[]
   compte         Compte?
   formations     Formation[]
+  Notification   Notification[]
 
   @@index([email])
   @@map("entreprises")
@@ -81,12 +82,21 @@ enum DureeAbonnement {
   ANNUELLE
 }
 
+enum formuleOffre {
+  ESSAI
+  ESSENTIEL
+  STANDART
+  PREMIUM
+}
+
 model Offre {
-  id          Int             @id @default(autoincrement())
-  duree       DureeAbonnement
-  montant     Int
-  services    String
-  abonnements Abonnement[]
+  id                 Int             @id @default(autoincrement())
+  duree              DureeAbonnement
+  formule            formuleOffre
+  montant            Int
+  services           String
+  nombreUtilisateurs Int
+  abonnements        Abonnement[]
 
   @@map("offre")
 }
@@ -127,22 +137,25 @@ model Utilisateur {
   email        String    @unique
   matricule    String    @unique
   cin          String    @unique
-  sexe         Sexe 
+  sexe         Sexe
   situation    Situation
   enfants      Int       @default(0)
   mdp          String
   role         Role
   avatar       String    @default("http://localhost:9000/images/avatar.png")
   idProfession Int
+  boolcnaps    Boolean   @default(false)
+  numeroCnaps  String?   @unique
   dateEmbauche DateTime
 
-  profession      Profession        @relation(fields: [idProfession], references: [id])
-  pointages       Pointage[]
-  activities      Activities[]
-  authentications Authentications[]
-  conges          Conge[]
-  suiviFormations SuiviFormation[]
-  cnaps           Cnaps[]
+  profession       Profession         @relation(fields: [idProfession], references: [id])
+  pointages        Pointage[]
+  activities       Activities[]
+  authentications  Authentications[]
+  conges           Conge[]
+  suiviFormations  SuiviFormation[]
+  cnaps            Cnaps[]
+  UserNotification UserNotification[]
 
   @@map("utilisateurs")
 }
@@ -159,7 +172,8 @@ model Conge {
   dateDebut DateTime
   dateFin   DateTime
   type      TypeConge
-  valide    Boolean  @default(false)
+  valide    Boolean   @default(false)
+  motif     String?   @default("Congé")
 
   utilisateur Utilisateur @relation(fields: [idUser], references: [id])
 
@@ -179,6 +193,12 @@ model Client {
   @@map("clients")
 }
 
+enum PayType {
+  CASH
+  CREDIT
+  CHECK
+}
+
 model Produit {
   id           Int      @id @default(autoincrement())
   numero       String   @unique // ex: REF001
@@ -189,6 +209,7 @@ model Produit {
   quantite     Int      @default(0) // stock actuel
   transport    Int      @default(0)
   idEntreprise Int
+  paiement     PayType
   timestamp    DateTime @default(now())
 
   entreprise   Entreprise    @relation(fields: [idEntreprise], references: [id])
@@ -196,12 +217,6 @@ model Produit {
   commandes    Commande[]
 
   @@map("produits")
-}
-
-enum PayType {
-  CASH
-  CREDIT
-  CHECK
 }
 
 model Commande {
@@ -480,20 +495,67 @@ model SyncTable {
 }
 
 model Cnaps {
-  id               Int      @id @default(autoincrement())
-  idUser           Int
-  mois             String
+  id               Int        @id @default(autoincrement())
+  numeroCnaps      String     @unique
   montantEmploye   Float
   montantEmployeur Float
-  total            Float
-  datePaiement     DateTime
-  reference        String   @unique
-  notes            String?
+  idUser           Int        @unique
+  payCnaps         PayCnaps[]
 
   utilisateur Utilisateur @relation(fields: [idUser], references: [id])
 
-  @@unique([idUser, mois]) // Un seul paiement par mois par employé
-  @@index([mois])
+  @@unique([idUser, numeroCnaps])
   @@index([idUser])
   @@map("cnaps")
+}
+
+model PayCnaps {
+  id           Int      @id @default(autoincrement())
+  idCompte     Int
+  mois         String
+  montant      Float
+  datePaiement DateTime
+  reference    String   @unique
+  notes        String?
+
+  cnaps Cnaps @relation(fields: [idCompte], references: [id])
+
+  @@map("paycnaps")
+}
+
+// ────────────────────────────────────────────────
+// Notifications globales (une seule par événement)
+// ────────────────────────────────────────────────
+model Notification {
+  id           Int      @id @default(autoincrement())
+  idEntreprise Int
+  type         String // "AJOUT_PRODUIT", "APPROVISIONNEMENT", "COMMANDE_CREE", etc.
+  titre        String
+  message      String
+  data         Json? // { produitId, quantite, nom, transactionId, etc. }
+  createdAt    DateTime @default(now())
+
+  entreprise Entreprise @relation(fields: [idEntreprise], references: [id])
+
+  // Relation many-to-many avec statut lu par utilisateur
+  userReads UserNotification[]
+
+  @@index([idEntreprise, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+// Table pivot : statut "lu" par utilisateur
+model UserNotification {
+  id             Int       @id @default(autoincrement())
+  userId         Int
+  notificationId Int
+  lu             Boolean   @default(false)
+  luAt           DateTime?
+
+  utilisateur  Utilisateur  @relation(fields: [userId], references: [id])
+  notification Notification @relation(fields: [notificationId], references: [id])
+
+  @@unique([userId, notificationId])
+  @@index([userId, lu])
+  @@map("user_notifications")
 }

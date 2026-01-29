@@ -47,7 +47,7 @@ export default class EntrepriseController{
                     }
                 })
     
-                await prisma.entreprise.update({where:{id:entreprise.id},data:{idCompte:compte.id}})
+                const updatedCompany = await prisma.entreprise.update({where:{id:entreprise.id},data:{idCompte:compte.id}})
     
                 // await saveActivity({
                 //     idUser:user.userId,
@@ -61,7 +61,7 @@ export default class EntrepriseController{
     
                 return {
                     success: true,
-                    data: entreprise
+                    data: updatedCompany
                 }
             }catch(error:any){
                 console.log(error)

@@ -7,12 +7,20 @@ const prisma:PrismaClient = new PrismaClient()
 interface PostOffre{
     duree: "MENSUELLE" | "ANNUELLE",
     montant: number,
-    services : string
+    formule: "STANDART" | "ESSENTIEL" | "PREMIUM" | "ESSAI",
+    services : string,
+    nombreUtilisateurs: number
 }
 
 export default class OfferController{
     static async list(){
         return await prisma.offre.findMany()
+    }
+
+    static async listById(id:number){
+        return await prisma.offre.findUnique({
+            where:{id}
+        })
     }
 
     static async add(data:PostOffre,user:CurrentUser){

@@ -24,7 +24,7 @@ const venteVRouter = Router()
  *                 $ref: '#/components/schemas/Vente'
  */
 venteVRouter.get('/',authMiddleware, async (req:Request,res:Response)=>{
-    const ventes = await VenteController.ventes()
+    const ventes = await VenteController.ventes(req.currentUser!)
     res.status(200).json(ventes)
 })
 
@@ -45,7 +45,7 @@ venteVRouter.get('/',authMiddleware, async (req:Request,res:Response)=>{
  *               type: array
  */
 venteVRouter.get('/clients',authMiddleware,async (req:Request,res:Response)=>{
-    const clients = await VenteController.clients()
+    const clients = await VenteController.clients(req.currentUser!)
     res.status(200).json(clients)
 })
 

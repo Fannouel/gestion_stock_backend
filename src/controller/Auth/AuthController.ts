@@ -15,28 +15,28 @@ const { sign, verify } = jwt;
 const JWT_SECRET = process.env.JWT_TOKEN || "7FUVHVMB!89VA642I0X3C";
 const JWT_EXPIRES_IN = "24h";
 
-interface resetPassword{
-  code:string,
-  newPassword:string
+interface resetPassword {
+  code: string,
+  newPassword: string
 }
 
-interface ResponseUser{
-  success:boolean,
-  data?:Utilisateur,
-  message?:string
+interface ResponseUser {
+  success: boolean,
+  data?: Utilisateur,
+  message?: string
 }
 
 export default class AuthController {
-  
-  static async login(data: LoginPayload,req:any): Promise<LoginResponse> {
+
+  static async login(data: LoginPayload, req: any): Promise<LoginResponse> {
     const { email, password } = data;
-    
+
     const user = await prisma.utilisateur.findUnique({
       where: { email },
       include: {
         profession: {
-          select:{
-            poste:true,
+          select: {
+            poste: true,
             entreprise: true
           }
         }
@@ -44,8 +44,8 @@ export default class AuthController {
     });
 
     const abonnement = await prisma.abonnement.findFirst({
-      where:{
-        endDate:{
+      where: {
+        endDate: {
           gte: startOfMonth(new Date())
         }
       }
@@ -53,8 +53,8 @@ export default class AuthController {
 
     if (!user) {
       return {
-        success:false,
-        message:"Adresse email incorrect ou inexistant."
+        success: false,
+        message: "Adresse email incorrect ou inexistant."
       };
     }
 
@@ -75,8 +75,8 @@ export default class AuthController {
       await AuthenticationTracker.logLogin(user.id, req);
 
       return {
-        success:true,
-        data:{
+        success: true,
+        data: {
           token,
           user: {
             id: user.id,
@@ -90,8 +90,8 @@ export default class AuthController {
       }
     } else {
       return {
-        success:false,
-        message:"Mot de passe incorect."
+        success: false,
+        message: "Mot de passe incorect."
       };
     }
   }
@@ -112,12 +112,14 @@ export default class AuthController {
     idProfession: number;
     role: "ADMIN" | "USER" | "SUPERADMIN";
     sexe: "HOMME" | "FEMME";
-    cin : string;
+    cin: string;
     dateEmbauche: Date;
     situation: "CELIBATAIRE" | "MARIE";
     enfants: number;
+    cnapsbool: boolean;
+    numCnaps?: string
   }): Promise<ResponseUser> {
-    const { nom, email, password, idProfession, role, cin, sexe,dateEmbauche, situation, enfants=0 } = data;
+    const { cnapsbool, nom, email, password, idProfession, role, cin, sexe, dateEmbauche, situation, enfants = 0, numCnaps } = data;
 
     // Vérifier si l'email existe déjà
     const existingUser = await prisma.utilisateur.findUnique({
@@ -143,9 +145,9 @@ export default class AuthController {
       }
     }
 
-    const profession = await prisma.profession.findUnique({where:{id:idProfession}})
+    const profession = await prisma.profession.findUnique({ where: { id: idProfession } })
 
-    if(!profession){
+    if (!profession) {
       return {
         success: false,
         message: "Profession introuvable."
@@ -156,32 +158,73 @@ export default class AuthController {
     const hashedPassword = await hash(password, 12);
 
     // Créer une matriculation
-    const matricule = `${profession.poste.toUpperCase().substring(0,3)}${(Math.random() * 1000).toFixed(0)}E${profession.idEntreprise}`
+    const matricule = `${profession.poste.toUpperCase().substring(0, 3)}${(Math.random() * 1000).toFixed(0)}E${profession.idEntreprise}`
 
+    let newUser
+    //Gestion CNAPS
+    if (cnapsbool) {
+      newUser = await prisma.utilisateur.create({
+        data: {
+          nom,
+          email,
+          mdp: hashedPassword,
+          idProfession,
+          role,
+          matricule,
+          cin,
+          sexe,
+          situation,
+          dateEmbauche: new Date(dateEmbauche),
+          enfants,
+          boolcnaps:cnapsbool,
+          numeroCnaps:numCnaps!
+        },
+        include: {
+          profession: true
+        }
+      });
+
+      const cnapsCompte = await prisma.cnaps.create({
+        data:{
+          montantEmploye: profession.salaire * 0.1,
+          montantEmployeur:profession.salaire * 0.4,
+          numeroCnaps:numCnaps!,
+          idUser:newUser.id
+        }
+      })
+
+      return {
+        success: true,
+        data: newUser
+      };
+    }
+
+      newUser = await prisma.utilisateur.create({
+        data:{
+          nom,
+          email,
+          mdp: hashedPassword,
+          idProfession,
+          role,
+          matricule,
+          cin,
+          sexe,
+          situation,
+          dateEmbauche: new Date(dateEmbauche),
+          enfants,
+          boolcnaps:cnapsbool
+        },
+        include: {
+          profession: true
+        }
+      });
+
+      return {
+        success: true,
+        data: newUser
+      };
     // Créer l'utilisateur
-    const newUser = await prisma.utilisateur.create({
-      data: {
-        nom,
-        email,
-        mdp: hashedPassword,
-        idProfession,
-        role,
-        matricule,
-        cin,
-        sexe,
-        situation,
-        dateEmbauche: new Date(dateEmbauche),
-        enfants
-      },
-      include: {
-        profession: true
-      }
-    });
 
-    return {
-      success: true,
-      data: newUser
-    };
   }
 
   static extractTokenFromHeader(authHeader: string | undefined): string {
@@ -191,17 +234,17 @@ export default class AuthController {
     return authHeader.substring(7);
   }
 
-  static async logout(user:CurrentUser) {
+  static async logout(user: CurrentUser) {
     await AuthenticationTracker.logLogout(user.userId!)
     await prisma.blackListedTokens.create({
-      data:{
+      data: {
         token: user.token,
-        expired: addDays(new Date(),2)
+        expired: addDays(new Date(), 2)
       }
     })
-    return { 
-      success:true, 
-      message: "Déconnexion réussie" 
+    return {
+      success: true,
+      message: "Déconnexion réussie"
     };
   }
 
@@ -210,7 +253,7 @@ export default class AuthController {
   }
 
   // 1. Demande de réinitialisation
-  static async forgotPassword(email: string,currentUser:CurrentUser): Promise<{ message: string }> {
+  static async forgotPassword(email: string, currentUser: CurrentUser): Promise<{ message: string }> {
     const user = await prisma.utilisateur.findUnique({ where: { email } });
 
     if (!user) {
@@ -232,20 +275,20 @@ export default class AuthController {
       },
     });
 
-    await sendPasswordResetEmail(email, code,currentUser);
+    await sendPasswordResetEmail(email, code, currentUser);
 
     await saveActivity({
       idUser: currentUser.userId,
-      action:"Demande de changement de mot de passe"
+      action: "Demande de changement de mot de passe"
     })
 
     return { message: "Si l'adresse existe, un e-mail a été envoyé." };
   }
 
   // 2. Vérification du token + réinitialisation
-  static async resetPassword(data:resetPassword,user:CurrentUser): Promise<{ message: string }> {
-    
-    const {newPassword,code} = data
+  static async resetPassword(data: resetPassword, user: CurrentUser): Promise<{ message: string }> {
+
+    const { newPassword, code } = data
 
     if (newPassword.length < 6) {
       throw new Error("Le mot de passe doit faire au moins 6 caractères");
@@ -286,10 +329,10 @@ export default class AuthController {
 
     await saveActivity({
       idUser: user.userId,
-      action:"Changement de mot de passe"
+      action: "Changement de mot de passe"
     })
 
     return { message: "Mot de passe réinitialisé avec succès !" };
-    
+
   }
 }

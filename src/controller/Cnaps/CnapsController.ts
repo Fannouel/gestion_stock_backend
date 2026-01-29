@@ -5,24 +5,75 @@ import FinanceController from "../finance/FinanceController.ts";
 const prisma = new PrismaClient()
 
 interface CnapsInputData{
-    idUser:number,
+    idCompte:number,
     mois: string,
-    montantEmploye:number,
-    montantEmployeur:number,
+    montant:number,
     reference:string,
     notes:string
 }
 
+interface newCnapsAccount{
+    idPoste:number,
+    idUser:number
+}
 export default class CnapsController{
 
-    static async pay(data:CnapsInputData, userInfo:CurrentUser){
-        const {idUser,montantEmploye,montantEmployeur,notes,mois} = data
-        const user = await prisma.utilisateur.findUnique({where:{id:idUser},include:{profession:true}})
-        const total = montantEmploye + montantEmployeur
-        const compte = await prisma.compte.findUnique({where:{idEntreprise:user?.profession.idEntreprise!}})
-        const reference = `CNAPS_${user?.matricule}/${Date.now().toString().substring(0,5)}`
+    static async add(data:newCnapsAccount,userInfo:CurrentUser){
+        const {idPoste,idUser} = data
 
-        if(compte?.montant! < total){
+        const poste = await prisma.profession.findUnique({where:{id:idPoste,idEntreprise:userInfo.idEntreprise}})
+
+        if(!poste){
+            return {
+                success:false,
+                message: "Poste introuvable."
+            }
+        }
+
+        const user = await prisma.utilisateur.findUnique({where:{id:idUser}})
+        
+        if(!user){
+            return {
+                success:false,
+                message: "Utilisateur introuvable."
+            }
+        }
+
+        const newCnapsNumber = `C${Date.now().toString().substring(4,9)}${user.situation.toString().substring(0,1) + 'E'+user.enfants}P${idPoste}`
+
+        try {
+
+            const newCnapsAccount = await prisma.cnaps.create({
+                data:{
+                    idUser,
+                    numeroCnaps: newCnapsNumber,
+                    montantEmploye: (poste.salaire * 0.08),
+                    montantEmployeur: (poste.salaire * 0.1)
+                }
+            })
+
+            console.log(newCnapsAccount)
+
+            return newCnapsNumber
+
+        } catch (error:any) {
+            return {
+                success: false,
+                message: error.message
+            }
+        }
+
+    }
+
+    static async pay(data:CnapsInputData, userInfo:CurrentUser){
+
+        const {idCompte,montant,notes,mois} = data
+        const user = await prisma.cnaps.findUnique({where:{id:idCompte},include:{utilisateur:true}})
+        const c = await prisma.profession.findFirst({where:{id:user?.utilisateur.idProfession!},include:{entreprise:true}})
+        const compte = await prisma.compte.findUnique({where:{idEntreprise:c?.idEntreprise!}})
+        const reference = `CNAPS_${user?.utilisateur.matricule}/${Date.now().toString().substring(0,5)}`
+
+        if(compte?.montant! < montant){
             return {
                 success: false,
                 message: "Solde insuffisant pour effectuer cette opération."
@@ -30,18 +81,16 @@ export default class CnapsController{
         }
 
         await FinanceController.withdraw({
-            montant: total,
+            montant,
             motif: `Paiement Cnaps ref: ${reference}`
         }, userInfo)
 
-        const cnaps = await prisma.cnaps.create({
+        const cnaps = await prisma.payCnaps.create({
             data:{
-                idUser,
+                idCompte: 1,
                 mois,
                 notes,
-                montantEmploye,
-                montantEmployeur,
-                total,
+                montant,
                 datePaiement: new Date(),
                 reference
             }
@@ -55,9 +104,10 @@ export default class CnapsController{
 
     static async history(idUser:number){
         const firstDayYear = new Date(`01/01/${new Date().getFullYear()}`)
-        return await prisma.cnaps.findMany({
+        const user = await prisma.cnaps.findUnique({where:{idUser}})
+        return await prisma.payCnaps.findMany({
             where:{
-                idUser,
+                idCompte: user?.id!,
                 datePaiement:{
                     gt: firstDayYear
                 }
@@ -75,9 +125,12 @@ export default class CnapsController{
             }
         }
 
-        return await prisma.cnaps.findFirst({
+        const thisMonthDate = new Date()
+
+        const cnaps = await prisma.cnaps.findUnique({where:{idUser}})
+        return await prisma.payCnaps.findMany({
             where:{
-                idUser,
+                idCompte: cnaps?.id!,
                 datePaiement:{
                     gt: thisMonthDate
                 }

@@ -26,6 +26,39 @@ offerRouter.get('/',allAdmin,async (req:Request, res: Response)=>{
     res.status(200).send(offers)
 })
 
+/**
+ * @swagger
+ * /admin/offre/{id}:
+ *   get:
+ *     summary: Afficher une offre d'abonnement
+ *     tags: [SMART BUSINESS Admin]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Offre 
+ *         content:
+ *         application/json:
+ *           schema:
+ *               $ref: '#/components/schemas/Offre'
+ *            
+ */
+offerRouter.get('/:id',allAdmin,async (req:Request, res: Response)=>{
+    const {id} = req.params
+    if(!isNaN(parseInt(id!))){
+        const offers = await OfferController.listById(parseInt(id!))
+        res.status(200).send(offers)
+    }else{
+        res.status(401).send({success:false,message:"Offre introuvable."})
+    }
+})
+
 
 /**
  * @swagger

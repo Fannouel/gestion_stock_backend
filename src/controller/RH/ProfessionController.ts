@@ -158,7 +158,7 @@ export default class ProfessionController{
         }
     }
 
-    static async professions (){
+    static async professions (user:CurrentUser){
         return await prisma.profession.findMany(
             {
                include:{
@@ -169,6 +169,9 @@ export default class ProfessionController{
                             role:true
                         }
                     }
+               },
+               where:{
+                idEntreprise:user.idEntreprise
                }
             }
         )

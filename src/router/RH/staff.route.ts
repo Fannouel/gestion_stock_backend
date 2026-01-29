@@ -1,5 +1,5 @@
 import express, { type Request, type Response } from "express"
-import { absents, createNewUser, getAllUsers, getUserById, presents } from "../../controller/RH/UserController.ts"
+import { absents, getAllUsers, getUserById, presents } from "../../controller/RH/UserController.ts"
 import type { UserPost } from "../../interfaces/interfaces.ts"
 import { authAdmin, authMiddleware } from "../../Middlewares/AuthMiddleware.ts"
 

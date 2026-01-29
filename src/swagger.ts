@@ -138,7 +138,9 @@ const options = {
           properties:{
             duree:{type: 'string',enum:['MENSUELLE',"ANNUELLE"]},
             montant:{type:"number"},
-            services:{type:"string"}
+            services:{type:"string"},
+            formule:{type:'string',enum:['ESSAI','STANDART','ESSENTIEL','PREMIUM']},
+            nombreUtilisateurs:{type:'number'}
           }
         },
         Offre:{

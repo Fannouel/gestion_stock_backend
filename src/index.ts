@@ -8,12 +8,13 @@ import financeRouter from './router/finance.route.ts'
 import rhRouter from './router/rh.route.ts'
 import authRouter from './router/auth.route.ts'
 import dotenv from "dotenv"
-import path from 'path'
 import AdminRouter from './router/admin.route.ts'
 import { deleteExpiredBlacklistedToken, markLateFacture, startArchiveCleanupCron } from './utils/tasks/ExpirationViewer.ts'
 import contactsRouter from './router/contacts.route.ts'
 import cnapsRouter from './router/cnaps.route.ts'
 import formationRouter from './router/formation.route.ts'
+import payRouter from './router/pay.route.ts'
+import NotificationRouter from './router/notification.route.ts'
 
 
 dotenv.config()
@@ -29,6 +30,8 @@ app.use(cors({
 app.use('/auth',authRouter)
 app.use('/admin',AdminRouter)
 app.use('/cnaps',cnapsRouter)
+app.use('/notifications',NotificationRouter)
+app.use('/pay',payRouter)
 app.use('/stock',stockRouter)
 app.use('/vente',venteRouter)
 app.use('/finance',financeRouter)

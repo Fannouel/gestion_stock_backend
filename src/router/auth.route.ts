@@ -229,6 +229,8 @@ authRouter.post("/login", async (req: Request, res: Response) => {
  *               - situation
  *               - dateEmbauche
  *               - enfants
+ *               - cnapsbool
+ *               - numCnaps
  *             properties:
  *               nom:
  *                 type: string
@@ -265,6 +267,13 @@ authRouter.post("/login", async (req: Request, res: Response) => {
  *               cin:
  *                 type: string
  *                 example: "111111111111"
+ *                 minLength: 12
+ *               cnapsbool:
+ *                 type: boolean
+ *                 example: false
+ *               numCnaps:
+ *                 type: string
+ *                 example: "C12345678910"
  *                 minLength: 12
  *     responses:
  *       201:

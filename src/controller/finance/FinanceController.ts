@@ -315,6 +315,7 @@ export default class FinanceController {
     entrees.map(prod=>{
       somme += prod.transport! * prod.quantite
     })
+    console.log({somme})
     return somme
   }
 
@@ -453,8 +454,8 @@ export default class FinanceController {
 
     transactions.forEach((t) => {
       const montant = t.prixUnitaire * t.quantite;
-      const transport = (t.transport || 0) * t.quantite;
-      console.log(`${t.transport} * ${t.quantite}`)
+      const transport = (t.transport || 0)
+      console.log(`${t.transport}`,{t})
       if (t.type === "SORTIE") {
         chiffreAffaires += montant;
       } else if (t.type === "ENTREE") {
@@ -556,7 +557,17 @@ export default class FinanceController {
     const totalActif = stockValorise + creancesClients + tresorerie;
 
     // Passif
-    const dettesFournisseurs = 0; // À implémenter plus tard si tu ajoutes des dettes fournisseurs
+    const creditTransaction = await prisma.transaction.findMany({
+      where:{
+        produit:{
+          paiement:"CREDIT"
+        }
+      }
+    })
+    let dettesFournisseurs = 0; // À implémenter plus tard si tu ajoutes des dettes fournisseurs
+    creditTransaction.map((tr:Transaction)=>{
+      dettesFournisseurs += tr.prixUnitaire * tr.quantite
+    })
     const { marge } = this.calculateStats(transactions);
     const capitauxPropres = tresorerie + marge; // Approximation
     const totalPassif = dettesFournisseurs + capitauxPropres;
@@ -585,4 +596,97 @@ export default class FinanceController {
 
     return bilan
   }
+
+  /**
+ * Retourne le chiffre d'affaires par jour pour le mois en cours,
+ * avec variation jour/jour quand possible.
+ * 
+ * @param currentUser Utilisateur courant avec idEntreprise
+ * @returns Promise<{
+ *   mois: string;
+ *   totalMois: number;
+ *   jours: Array<{ jour: string; ca: number; variation?: string }>;
+ * }>
+ */
+static async getChiffreAffairesJournalierMoisActuel(currentUser: CurrentUser) {
+  const now = new Date();
+  const moisDebut = startOfMonth(now);
+  const moisFin = endOfMonth(now);
+
+  // Récupérer toutes les transactions de type SORTIE (ventes) du mois
+  const transactions = await prisma.transaction.findMany({
+    where: {
+      produit: { idEntreprise: currentUser.idEntreprise },
+      type: "SORTIE",
+      date: {
+        gte: moisDebut,
+        lte: moisFin,
+      },
+    },
+    orderBy: { date: "asc" },
+  });
+
+  // 1. Calcul du total du mois
+  const totalMois = transactions.reduce((sum, t) => {
+    return sum + (t.prixUnitaire * t.quantite);
+  }, 0);
+
+  // 2. Regrouper le CA par jour (clé = 'yyyy-MM-dd')
+  const caParJour: Record<string, number> = {};
+
+  transactions.forEach((t) => {
+    const jour = format(t.date, "yyyy-MM-dd");
+    const montant = t.prixUnitaire * t.quantite;
+    caParJour[jour] = (caParJour[jour] || 0) + montant;
+  });
+
+  // 3. Créer la liste complète de tous les jours du mois (même ceux à 0 CA)
+  const joursDuMois: { jour: string; ca: number }[] = [];
+  let dateCourante = new Date(moisDebut);
+
+  while (dateCourante <= moisFin) {
+    const jourStr = format(dateCourante, "yyyy-MM-dd");
+    joursDuMois.push({
+      jour: format(dateCourante, "dd"), // "01", "02", ..., "31"
+      ca: caParJour[jourStr] || 0,
+    });
+    dateCourante.setDate(dateCourante.getDate() + 1);
+  }
+
+  // 4. Ajouter la variation jour/jour — version 100% sûre pour TypeScript
+  const joursAvecVariation = joursDuMois.map((item, index) => {
+    // Cas 1 : premier jour du mois → pas de variation
+    if (index === 0) {
+      return {
+        ...item,
+        variation: undefined,
+      };
+    }
+
+    // Cas 2 : on est sûr que l'élément précédent existe (index >= 1)
+    const jourPrecedent = (index>=1) ? joursDuMois[index - 1] : joursDuMois[0];
+    const caPrecedent = jourPrecedent!.ca;
+
+    let variation: string;
+
+    if (caPrecedent === 0) {
+      // Division par zéro → cas spécial
+      variation = item.ca > 0 ? "+∞%" : "0%";
+    } else {
+      const diff = ((item.ca - caPrecedent) / caPrecedent) * 100;
+      variation = (diff > 0 ? "+" : "") + diff.toFixed(1) + "%";
+    }
+
+    return {
+      ...item,
+      variation,
+    };
+  });
+
+  return {
+    mois: format(moisDebut, "MMMM yyyy"), // ex: "janvier 2026"
+    totalMois,
+    jours: joursAvecVariation,
+  };
+}
 }

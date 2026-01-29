@@ -4,10 +4,8 @@ node_modules
 
 /src/generated/prisma
 /src/prisma.config.ts
-api-test-curl.bash
 manual-curl.txt
 README.Docker.md
 compose.yaml
 Dockerfile
 .dockerignore
-test.txt

@@ -344,4 +344,62 @@ financeRouter.get("/bilan-comptable", authAdmin, async (req: Request, res: Respo
   }
 });
 
+/**
+ * @swagger
+ * /finance/ca-journalier-mois:
+ *   get:
+ *     summary: Chiffre d'affaires journalier du mois en cours
+ *     description: |
+ *       Retourne le CA total du mois en cours + détail jour par jour (y compris les jours à 0 CA),
+ *       avec la variation en % par rapport au jour précédent quand disponible.
+ *     tags: [Finance]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Statistiques CA journalier du mois actuel
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 mois:
+ *                   type: string
+ *                   example: "janvier 2026"
+ *                 totalMois:
+ *                   type: number
+ *                   example: 1250000
+ *                 jours:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       jour:
+ *                         type: string
+ *                         example: "29"
+ *                       ca:
+ *                         type: number
+ *                         example: 88000
+ *                       variation:
+ *                         type: string
+ *                         example: "+12.3%"
+ *                         nullable: true
+ *       401:
+ *         description: Non authentifié ou non admin
+ *       500:
+ *         description: Erreur serveur
+ */
+financeRouter.get("/ca-journalier-mois", authAdmin, async (req: Request, res: Response) => {
+  try {
+    const stats = await FinanceController.getChiffreAffairesJournalierMoisActuel(req.currentUser!);
+    res.status(200).json(stats);
+  } catch (error: any) {
+    console.error("Erreur /ca-journalier-mois:", error);
+    res.status(500).json({
+      message: "Erreur lors du calcul du CA journalier du mois",
+      error: error.message,
+    });
+  }
+});
+
 export default financeRouter;

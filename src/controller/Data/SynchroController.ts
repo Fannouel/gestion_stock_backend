@@ -30,6 +30,18 @@ interface Response {
   data?: any;
 }
 
+enum Datatype{
+  "ARCHIVE",
+  "ACTIVITY",
+  "CLIENT",
+  "COMMAND",
+  "FACTURE",
+  "PRODUCT",
+  "PROFESSION",
+  "TRANSACTION",
+  "USER"
+}
+
 export class SyncController {
 
   // GET /sync/necessary/:idEntreprise
@@ -167,14 +179,14 @@ export class SyncController {
   }
 
   // Method to add to sync table on server-side operations (for pull)
-  static async addToSyncTable(dataType: string, data: any, action: 'ADD' | 'UPDATE' | 'DELETE', idEntreprise: number) {
+  /*static async addToSyncTable(dataType: Datatype, data: any, action: 'ADD' | 'UPDATE' | 'DELETE', idEntreprise: number) {
     await prisma.syncTable.create({
       data: {
-        dataType,
+        dataType:dataType.toString(),
         data: JSON.stringify(data),
         action,
         idEntreprise,
       },
     });
-  }
+  }*/
 }

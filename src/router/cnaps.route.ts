@@ -12,6 +12,12 @@ const cnapsRouter = Router()
  *     tags: [Cnaps]
  *     security:
  *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
  *     responses:
  *       200:
  *         description: Historique de paiements détaillée

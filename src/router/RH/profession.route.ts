@@ -24,7 +24,7 @@ const professionRouter = Router()
  *                 $ref: '#/components/schemas/Profession'
  */
 professionRouter.get('/',allAdmin,async (req:Request,res:Response)=>{
-    const profession = await ProfessionController.professions()
+    const profession = await ProfessionController.professions(req.currentUser!)
     res.status(200).send(profession)
 })
 

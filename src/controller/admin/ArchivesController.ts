@@ -2,16 +2,16 @@ import { PrismaClient, type Commande, type Facture, type Produit, type Professio
 import type { CommandeEtFacture, CurrentUser } from "../../interfaces/interfaces.ts";
 import { saveActivity } from "../../utils/History/HistorySaver.ts";
 
-const prisma:PrismaClient = new PrismaClient()
+const prisma: PrismaClient = new PrismaClient()
 
-export default class ArchivesController{
-    static async list(user:CurrentUser){
+export default class ArchivesController {
+    static async list(user: CurrentUser) {
         return await prisma.archives.findMany({
-            where:{
-                activite:{
-                    user:{
-                        profession:{
-                            idEntreprise:user.idEntreprise
+            where: {
+                activite: {
+                    user: {
+                        profession: {
+                            idEntreprise: user.idEntreprise
                         }
                     }
                 }
@@ -19,34 +19,36 @@ export default class ArchivesController{
         })
     }
 
-    static async restore(idArchive:number,user:CurrentUser){
+    static async restore(idArchive: number, user: CurrentUser) {
 
         const archive = await prisma.archives.findUnique({
-            where:{
+            where: {
                 id: idArchive
             }
         })
 
-        let restoredData : CommandeEtFacture | Produit | Profession | Transaction | Utilisateur
+        let restoredData: CommandeEtFacture | Produit | Profession | Transaction | Utilisateur
 
-        switch(archive?.dataType){
-            case("COMMAND"):{
-                const {commande,facture} = JSON.parse(archive.data) as CommandeEtFacture
+        switch (archive?.dataType) {
+            case ("COMMAND"): {
+                const { commande, facture } = JSON.parse(archive.data) as CommandeEtFacture
 
-                const {idClient,idProduit,quantite,valide,datePaiement} = commande
-                const {idCommande,retard,payed,numero} = facture
+                const { idClient, idProduit, quantite, valide, datePaiement, typePaiement, reference } = commande
+                const { idCommande, retard, payed, numero } = facture
 
                 const restoredCommande = await prisma.commande.create({
-                    data:{
+                    data: {
                         idClient,
                         idProduit,
                         quantite,
                         valide,
-                        datePaiement
+                        datePaiement,
+                        typePaiement,
+                        reference
                     }
                 })
                 const restoredFacture = await prisma.facture.create({
-                    data:{
+                    data: {
                         idCommande,
                         payed,
                         datePaiement: facture.datePaiement,
@@ -57,15 +59,15 @@ export default class ArchivesController{
 
                 restoredData = {
                     commande: restoredCommande,
-                    facture : restoredFacture
+                    facture: restoredFacture
                 }
-                this.activitySaver("commande",user.userId,archive.data)
+                this.activitySaver("commande", user.userId, archive.data)
                 return restoredData
             }
-            case("PRODUCT"):{
-                const {nom,numero,quantite,idEntreprise,prixAchat,prixVente,type} = JSON.parse(archive.data) as Produit
+            case ("PRODUCT"): {
+                const { nom, numero, quantite, idEntreprise, prixAchat, prixVente, type } = JSON.parse(archive.data) as Produit
                 restoredData = await prisma.produit.create({
-                    data:{
+                    data: {
                         nom,
                         numero,
                         quantite,
@@ -75,41 +77,71 @@ export default class ArchivesController{
                         type
                     }
                 })
-                this.activitySaver("produit",user.userId,archive.data)
+                this.activitySaver("produit", user.userId, archive.data)
                 return restoredData
             }
-            case("PROFESSION"):{
-                const {salaire,poste,idEntreprise} = JSON.parse(archive.data) as Profession
+            case ("PROFESSION"): {
+                const { salaire, poste, idEntreprise, reference } = JSON.parse(archive.data) as Profession
                 restoredData = await prisma.profession.create({
-                    data: {salaire,poste,idEntreprise}
+                    data: { salaire, poste, idEntreprise, reference }
                 })
-                this.activitySaver("profession",user.userId,archive.data)
+                this.activitySaver("profession", user.userId, archive.data)
                 return restoredData
             }
-            case("TRANSACTION"):{
-                const {produitId,type,prixUnitaire,quantite,ref,date} = JSON.parse(archive.data) as Transaction
+            case ("TRANSACTION"): {
+                const { produitId, type, prixUnitaire, quantite, ref, date } = JSON.parse(archive.data) as Transaction
                 restoredData = await prisma.transaction.create({
-                    data: {produitId,type,prixUnitaire,quantite,ref,date}
+                    data: { produitId, type, prixUnitaire, quantite, ref, date }
                 })
-                this.activitySaver("transaction",user.userId,archive.data)
+                this.activitySaver("transaction", user.userId, archive.data)
                 return restoredData
             }
-            case("USER"):{
-                const {nom,email,mdp,idProfession,role} = JSON.parse(archive.data) as Utilisateur
+            case ("USER"): {
+                const {
+                    nom,
+                    email,
+                    matricule,
+                    mdp,
+                    idProfession,
+                    role,
+                    cin,
+                    sexe,
+                    situation,
+                    enfants,
+                    avatar,
+                    boolcnaps,
+                    numeroCnaps,
+                    dateEmbauche
+                } = JSON.parse(archive.data) as Utilisateur
                 restoredData = await prisma.utilisateur.create({
-                    data: {nom,email,mdp,idProfession,role}
+                    data: {
+                        nom,
+                        email,
+                        matricule,
+                        mdp,
+                        idProfession,
+                        role,
+                        cin,
+                        sexe,
+                        situation,
+                        enfants,
+                        avatar,
+                        boolcnaps,
+                        numeroCnaps,
+                        dateEmbauche
+                    }
                 })
-                this.activitySaver("utilisateur",user.userId,archive.data)
+                this.activitySaver("utilisateur", user.userId, archive.data)
                 return restoredData
             }
         }
 
     }
 
-    static async activitySaver(context:string,id:number, data:any){
+    static async activitySaver(context: string, id: number, data: any) {
         saveActivity({
-            idUser:id,
-            action: JSON.stringify({type:`Restauration de ${context}`,data})
+            idUser: id,
+            action: JSON.stringify({ type: `Restauration de ${context}`, data })
         })
     }
 }
