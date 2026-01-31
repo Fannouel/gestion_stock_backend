@@ -53,7 +53,7 @@ export class TransactionController {
       if (!produit) return { success: false, message: `Produit id:${produitId} introuvable.` }
 
       let nouvelleQuantite = produit.quantite;
-      const montantTransaction = quantite * prixUnitaire
+      const montantTransaction = quantite * (prixUnitaire + transport)
       console.log({ montantTransaction, quantite, prixUnitaire })
       let frais = transport
 
@@ -112,6 +112,21 @@ export class TransactionController {
         where: { id: compte?.id! },
         data: { montant: solde!, updatedIn: new Date() }
       })
+
+      // Enregistrement des transaction au sein du compte 
+      let reference = `${typeMouvement==="sortie" ? "DEPOT":"RETRAIT"}_${user.idEntreprise}${Date.now().toString().substring(0,10)}`
+
+      const transcompte = await prisma.transCompte.create(
+        {
+          data:{
+            montant:solde!,
+            motif:typeMouvement==="sortie" ? "Vente produit":"Achat de produit",
+            type:typeMouvement==="sortie" ? "DEPOT":"RETRAIT",
+            idCompte:compte?.id!,
+            reference
+          }
+        }
+      )
 
       await saveActivity({
         idUser: user.userId,

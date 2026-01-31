@@ -227,8 +227,8 @@ financeRouter.get("/revenus/week", authAdmin, async (req: Request, res: Response
  *             schema:
  *               $ref: '#/components/schemas/Compte'
  */
-financeRouter.post('/depot',authAdmin,async(req: Request, res: Response) => {
-  const deposit = await FinanceController.deposit(req.body,req.currentUser!);
+financeRouter.post('/depot', authAdmin, async (req: Request, res: Response) => {
+  const deposit = await FinanceController.deposit(req.body, req.currentUser!);
   res.status(200).json(deposit);
 })
 
@@ -258,8 +258,8 @@ financeRouter.post('/depot',authAdmin,async(req: Request, res: Response) => {
  *             schema:
  *               $ref: '#/components/schemas/Compte'
  */
-financeRouter.post('/retrait',authAdmin,async(req: Request, res: Response) => {
-  const retrait = await FinanceController.withdraw(req.body,req.currentUser!);
+financeRouter.post('/retrait', authAdmin, async (req: Request, res: Response) => {
+  const retrait = await FinanceController.withdraw(req.body, req.currentUser!);
   res.status(200).json(retrait);
 })
 
@@ -289,7 +289,7 @@ financeRouter.post('/retrait',authAdmin,async(req: Request, res: Response) => {
  *             schema:
  *               $ref: '#/components/schemas/Compte'
  */
-financeRouter.get('/account',authAdmin,async(req: Request, res: Response) => {
+financeRouter.get('/account', authAdmin, async (req: Request, res: Response) => {
   const compte = await FinanceController.accountValue(req.currentUser!);
   res.status(200).json(compte);
 })
@@ -312,9 +312,9 @@ financeRouter.get("/compte-resultat", authAdmin, async (req: Request, res: Respo
     const compteResultat = await FinanceController.getCompteResultat(req.currentUser!);
     res.status(200).json(compteResultat);
   } catch (error: any) {
-    res.status(500).json({ 
-      message: "Erreur lors du calcul du compte de résultat", 
-      error: error.message 
+    res.status(500).json({
+      message: "Erreur lors du calcul du compte de résultat",
+      error: error.message
     });
   }
 });
@@ -337,9 +337,9 @@ financeRouter.get("/bilan-comptable", authAdmin, async (req: Request, res: Respo
     const bilan = await FinanceController.getBilanComptable(req.currentUser!);
     res.status(200).json(bilan);
   } catch (error: any) {
-    res.status(500).json({ 
-      message: "Erreur lors du calcul du bilan comptable", 
-      error: error.message 
+    res.status(500).json({
+      message: "Erreur lors du calcul du bilan comptable",
+      error: error.message
     });
   }
 });
@@ -398,6 +398,110 @@ financeRouter.get("/ca-journalier-mois", authAdmin, async (req: Request, res: Re
     res.status(500).json({
       message: "Erreur lors du calcul du CA journalier du mois",
       error: error.message,
+    });
+  }
+});
+
+
+/**
+ * @swagger
+ * components:
+ *   schemas:
+ *     EvolutionSoldeParJour:
+ *       type: object
+ *       properties:
+ *         success:
+ *           type: boolean
+ *           example: true
+ *         data:
+ *           type: array
+ *           description: Liste des soldes de fin de journée, triée chronologiquement (plus ancien → plus récent)
+ *           items:
+ *             type: object
+ *             properties:
+ *               date:
+ *                 type: string
+ *                 format: date
+ *                 example: "2025-12-01"
+ *                 description: Date au format yyyy-MM-dd (fin de journée)
+ *               solde:
+ *                 type: number
+ *                 example: 2500000
+ *                 description: Solde cumulé à la fin de cette journée (Ar)
+ *         soldeActuel:
+ *           type: number
+ *           example: 2500000
+ *           description: Solde actuel du compte (dernier état connu)
+ */
+
+/**
+ * @swagger
+ * /finance/evolution-solde-par-jour:
+ *   get:
+ *     summary: Évolution du solde du compte entreprise, agrégée par jour
+ *     description: |
+ *       Retourne l'historique du solde cumulé à la fin de chaque journée, 
+ *       du plus ancien au plus récent. Idéal pour afficher une courbe d'évolution 
+ *       de trésorerie (line chart).
+ *       
+ *       - Une seule valeur par jour (solde de fin de journée)
+ *       - Inclut le solde actuel en plus du historique
+ *       - Authentification requise (admin ou utilisateur de l'entreprise)
+ *     tags: [Finance]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Évolution du solde par jour + solde actuel
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/EvolutionSoldeParJour'
+ *             example:
+ *               success: true
+ *               data:
+ *                 - date: "2025-11-15"
+ *                   solde: 1200000
+ *                 - date: "2025-11-20"
+ *                   solde: 1800000
+ *                 - date: "2025-12-01"
+ *                   solde: 2500000
+ *               soldeActuel: 2500000
+ *       401:
+ *         description: Non authentifié ou token invalide
+ *       500:
+ *         description: Erreur serveur
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: "Erreur lors de la récupération de l'évolution du solde"
+ *                 error:
+ *                   type: string
+ *                   example: "Compte de l'entreprise introuvable"
+ */
+financeRouter.get('/evolution-solde-par-jour', authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const currentUser = req.currentUser!;
+
+    const evolution = await FinanceController.getEvolutionSoldeParJour(currentUser);
+
+    res.status(200).json({
+      success: true,
+      data: evolution
+    });
+  } catch (error: any) {
+    console.error("Erreur évolution solde:", error);
+    res.status(500).json({
+      success: false,
+      message: "Erreur lors de la récupération de l'évolution du solde",
+      error: error.message
     });
   }
 });

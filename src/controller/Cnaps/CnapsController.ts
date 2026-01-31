@@ -14,14 +14,16 @@ interface CnapsInputData{
 
 interface newCnapsAccount{
     idPoste:number,
-    idUser:number
+    idUser:number,
+    numberCnaps:string,
+    idEntreprise:number
 }
 export default class CnapsController{
 
-    static async add(data:newCnapsAccount,userInfo:CurrentUser){
-        const {idPoste,idUser} = data
+    static async add(data:newCnapsAccount){
+        const {idPoste,idUser,numberCnaps,idEntreprise} = data
 
-        const poste = await prisma.profession.findUnique({where:{id:idPoste,idEntreprise:userInfo.idEntreprise}})
+        const poste = await prisma.profession.findUnique({where:{id:idPoste,idEntreprise}})
 
         if(!poste){
             return {
@@ -46,7 +48,7 @@ export default class CnapsController{
             const newCnapsAccount = await prisma.cnaps.create({
                 data:{
                     idUser,
-                    numeroCnaps: newCnapsNumber,
+                    numeroCnaps: numberCnaps,
                     montantEmploye: (poste.salaire * 0.01),
                     montantEmployeur: (poste.salaire * 0.13)
                 }

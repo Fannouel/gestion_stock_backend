@@ -11,9 +11,11 @@ import {
   endOfYear,
   subYears,
   format,
+  subDays,
 } from "date-fns";
 import type { CurrentUser } from "../../interfaces/interfaces.ts";
 import { saveActivity } from "../../utils/History/HistorySaver.ts";
+import { calculSalaireOfCompany } from "./CalculFinanceService.ts";
 
 const prisma = new PrismaClient();
 
@@ -35,68 +37,69 @@ interface BilanResponse {
   };
 }
 
-interface BilanGeneral{
-  solde:number
-  ventes:number,
-  depenses:{
+interface BilanGeneral {
+  soldeInitial:number,
+  solde: number,
+  ventes: number,
+  depenses: {
     marchandises: number,
     transport: number,
     total: number
   }
 }
 
-interface TransactionInputPost{
+interface TransactionInputPost {
   montant: number,
   motif: string
 }
 
-interface ResponseTransactionPost{
-  success:boolean,
-  message?:string,
+interface ResponseTransactionPost {
+  success: boolean,
+  message?: string,
   data?: Compte
 }
 
 // === BILAN COMPTABLE ===
-  interface BilanComptable {
-    annee: string;
-    actif: {
-      stockValorise: number;
-      creancesClients: number;
-      creancesClientsDetail: {
-        totalNonPaye: number;
-        totalEnRetard: number;
-        commandesNonPayees: Array<{ id: number; montant: number; retard: boolean }>;
-      };
-      tresorerie: number;
-      totalActif: number;
+interface BilanComptable {
+  annee: string;
+  actif: {
+    stockValorise: number;
+    creancesClients: number;
+    creancesClientsDetail: {
+      totalNonPaye: number;
+      totalEnRetard: number;
+      commandesNonPayees: Array<{ id: number; montant: number; retard: boolean }>;
     };
-    passif: {
-      dettesFournisseurs: number;
-      capitauxPropres: number;
-      totalPassif: number;
-    };
-  }
+    tresorerie: number;
+    totalActif: number;
+  };
+  passif: {
+    dettesFournisseurs: number;
+    capitauxPropres: number;
+    totalPassif: number;
+  };
+}
 
-    // === COMPTE DE RÉSULTAT ===
-  interface CompteResultat {
-    annee: string;
-    chiffreAffaires: number;
-    margeBrute: number;
-    depenses:{
-      achats:number;
-      transport:number
-    };
-    margeBrutePourcentage: string;
-    valeurAjoutee: number;
-    ebe: number;
-    resultatExploitation: number;
-    resultatNet: number;
-  }
-  
+// === COMPTE DE RÉSULTAT ===
+interface CompteResultat {
+  annee: string;
+  chiffreAffaires: number;
+  margeBrute: number;
+  depenses: {
+    achats: number;
+    transport: number
+  };
+  margeBrutePourcentage: string;
+  valeurAjoutee: number;
+  ebe: number;
+  resultatExploitation: number;
+  resultatNet: number;
+}
+
 
 export default class FinanceController {
   // Fonction utilitaire : calcule CA, coût et marge à partir d'une liste de transactions
-  private static calculateStats(txs:Transaction[]) {
+  private static calculateStats(txs: Transaction[]) {
     let ca = 0;
     let cout = 0;
 
@@ -112,9 +115,9 @@ export default class FinanceController {
     return { ca, cout, marge, margePourcentage };
   }
 
-  private static getSum(tsx:Transaction[]){
+  private static getSum(tsx: Transaction[]) {
     let sum = 0
-    tsx.map(t=>sum+=t.prixUnitaire * t.quantite)
+    tsx.map(t => sum += t.prixUnitaire * t.quantite)
     return sum
   }
 
@@ -276,7 +279,7 @@ export default class FinanceController {
   }
 
   //4. BILAN GENERAL
-  static async getBilanGeneral(currentUser: CurrentUser):Promise<BilanGeneral>{
+  static async getBilanGeneral(currentUser: CurrentUser): Promise<BilanGeneral> {
     const [sorties, entrees] = await Promise.all([
       prisma.transaction.findMany({
         where: {
@@ -292,17 +295,19 @@ export default class FinanceController {
       }),
     ]);
 
-    const compte = await prisma.compte.findUnique({where:{idEntreprise:currentUser.idEntreprise}})
+    const compte = await prisma.compte.findUnique({ where: { idEntreprise: currentUser.idEntreprise } })
+    const compteInitial = await prisma.transCompte.findMany({orderBy:{id:'desc'},where:{idCompte:compte?.id!},take:1})
 
     const revenus = this.getSum(sorties);
     const depenses = this.getSum(entrees);
     const transport = this.getTransportFee(entrees)
 
-    console.log({revenus,depenses:transport+depenses})
+    console.log({ revenus, depenses: transport + depenses })
 
     return {
+      soldeInitial: compteInitial[0]?.montant!,
       ventes: revenus,
-      depenses:{
+      depenses: {
         marchandises: depenses,
         transport,
         total: depenses + transport
@@ -310,20 +315,20 @@ export default class FinanceController {
       solde: compte?.montant!
     }
   }
-  static getTransportFee(entrees:Transaction[]) {
+  static getTransportFee(entrees: Transaction[]) {
     let somme = 0
-    entrees.map(prod=>{
+    entrees.map(prod => {
       somme += prod.transport! * prod.quantite
     })
-    console.log({somme})
+    console.log({ somme })
     return somme
   }
 
-  static async deposit(data:TransactionInputPost,user:CurrentUser):Promise<ResponseTransactionPost>{
-    const {montant, motif} = data
-    try{
-      const actualAccount = await prisma.compte.findUnique({where:{idEntreprise: user.idEntreprise}})
-      if(!actualAccount){
+  static async deposit(data: TransactionInputPost, user: CurrentUser): Promise<ResponseTransactionPost> {
+    const { montant, motif } = data
+    try {
+      const actualAccount = await prisma.compte.findUnique({ where: { idEntreprise: user.idEntreprise } })
+      if (!actualAccount) {
         return {
           success: false,
           message: "Compte liée à l'entreprise introuvable."
@@ -334,13 +339,13 @@ export default class FinanceController {
         data: {
           montant: actualAmount,
           updatedIn: new Date()
-        }, where:{idEntreprise: actualAccount.idEntreprise}
-      }) 
+        }, where: { idEntreprise: actualAccount.idEntreprise }
+      })
 
-      let reference = `DEPOT_${user.idEntreprise}${Date.now().toString().substring(0,10)}`
+      let reference = `DEPOT_${user.idEntreprise}${Date.now().toString().substring(0, 10)}`
 
       await prisma.transCompte.create({
-        data:{
+        data: {
           reference,
           montant,
           idCompte: newAccountValue.id,
@@ -351,14 +356,14 @@ export default class FinanceController {
 
       await saveActivity({
         idUser: user.userId,
-        action: JSON.stringify({type:"Dépot de fond",data:newAccountValue})
+        action: JSON.stringify({ type: "Dépot de fond", data: newAccountValue })
       })
 
       return {
         success: true,
         data: newAccountValue
       }
-    }catch(error:any){
+    } catch (error: any) {
       console.log(error)
       return {
         success: false,
@@ -367,11 +372,11 @@ export default class FinanceController {
     }
   }
 
-   static async withdraw(data:TransactionInputPost,user:CurrentUser):Promise<ResponseTransactionPost>{
-    const {montant, motif} = data
-    try{
-      const actualAccount = await prisma.compte.findUnique({where:{idEntreprise: user.idEntreprise}})
-      if(!actualAccount){
+  static async withdraw(data: TransactionInputPost, user: CurrentUser): Promise<ResponseTransactionPost> {
+    const { montant, motif } = data
+    try {
+      const actualAccount = await prisma.compte.findUnique({ where: { idEntreprise: user.idEntreprise } })
+      if (!actualAccount) {
         return {
           success: false,
           message: "Compte liée à l'entreprise introuvable."
@@ -379,7 +384,7 @@ export default class FinanceController {
       }
       let actualAmount = actualAccount.montant - montant
 
-      if(actualAmount<0){
+      if (actualAmount < 0) {
         return {
           success: false,
           message: "Impossible d'effectuer le retrait, somme à retirer au dessus du solde disponible."
@@ -389,13 +394,13 @@ export default class FinanceController {
         data: {
           montant: actualAmount,
           updatedIn: new Date()
-        }, where:{idEntreprise: actualAccount.idEntreprise}
-      }) 
+        }, where: { idEntreprise: actualAccount.idEntreprise }
+      })
 
-      let reference = `RETRAIT_${user.idEntreprise}${Date.now().toString().substring(0,7)}`
+      let reference = `RETRAIT_${user.idEntreprise}${Date.now().toString().substring(0, 7)}`
 
       await prisma.transCompte.create({
-        data:{
+        data: {
           reference,
           montant,
           idCompte: newAccountValue.id,
@@ -406,14 +411,14 @@ export default class FinanceController {
 
       await saveActivity({
         idUser: user.userId,
-        action: JSON.stringify({type:"Retrait de fond",data:newAccountValue})
+        action: JSON.stringify({ type: "Retrait de fond", data: newAccountValue })
       })
 
       return {
         success: true,
         data: newAccountValue
       }
-    }catch(error:any){
+    } catch (error: any) {
       console.log(error)
       return {
         success: false,
@@ -422,16 +427,16 @@ export default class FinanceController {
     }
   }
 
-  static async accountValue(user:CurrentUser):Promise<ResponseTransactionPost>{
-    const compte = await prisma.compte.findUnique({where:{idEntreprise:user.idEntreprise}})
-    if(!compte){
+  static async accountValue(user: CurrentUser): Promise<ResponseTransactionPost> {
+    const compte = await prisma.compte.findUnique({ where: { idEntreprise: user.idEntreprise } })
+    if (!compte) {
       return {
         success: false,
         message: "Compte liée à l'entreprise introuvable."
       }
     }
     return {
-      success:true,
+      success: true,
       data: compte
     }
   }
@@ -455,7 +460,7 @@ export default class FinanceController {
     transactions.forEach((t) => {
       const montant = t.prixUnitaire * t.quantite;
       const transport = (t.transport || 0)
-      console.log(`${t.transport}`,{t})
+      console.log(`${t.transport}`, { t })
       if (t.type === "SORTIE") {
         chiffreAffaires += montant;
       } else if (t.type === "ENTREE") {
@@ -466,14 +471,14 @@ export default class FinanceController {
     });
 
     const margeBrute = chiffreAffaires - coutAchats - transportFees;
-    const margeBrutePourcentage = chiffreAffaires > 0 
-      ? ((margeBrute / chiffreAffaires) * 100).toFixed(1) + "%" 
+    const margeBrutePourcentage = chiffreAffaires > 0
+      ? ((margeBrute / chiffreAffaires) * 100).toFixed(1) + "%"
       : "0%";
 
     const valeurAjoutee = margeBrute - transportFees;
 
-    const chargesPersonnel = 0;
-    const autresChargesExternes = 0;
+    const chargesPersonnel = await calculSalaireOfCompany(currentUser.idEntreprise);
+    const autresChargesExternes = transportFees;
 
     const ebe = valeurAjoutee - chargesPersonnel - autresChargesExternes;
 
@@ -481,7 +486,7 @@ export default class FinanceController {
     const resultatExploitation = ebe - dotationsAmortissements;
 
     const chargesFinancieres = 0;
-    const produitsFinanciers = 0;
+    const produitsFinanciers = coutAchats;
     const resultatAvantImpots = resultatExploitation + produitsFinanciers - chargesFinancieres;
     const impots = Math.max(0, Math.floor(resultatAvantImpots * 0.3));
 
@@ -490,8 +495,8 @@ export default class FinanceController {
     return {
       annee: format(now, "yyyy"),
       chiffreAffaires,
-      depenses:{
-        achats:coutAchats,
+      depenses: {
+        achats: coutAchats,
         transport: transportFees
       },
       margeBrute,
@@ -558,14 +563,14 @@ export default class FinanceController {
 
     // Passif
     const creditTransaction = await prisma.transaction.findMany({
-      where:{
-        produit:{
-          paiement:"CREDIT"
+      where: {
+        produit: {
+          paiement: "CREDIT"
         }
       }
     })
     let dettesFournisseurs = 0; // À implémenter plus tard si tu ajoutes des dettes fournisseurs
-    creditTransaction.map((tr:Transaction)=>{
+    creditTransaction.map((tr: Transaction) => {
       dettesFournisseurs += tr.prixUnitaire * tr.quantite
     })
     const { marge } = this.calculateStats(transactions);
@@ -592,7 +597,7 @@ export default class FinanceController {
       },
     };
 
-    console.log({bilan})
+    console.log({ bilan })
 
     return bilan
   }
@@ -608,85 +613,157 @@ export default class FinanceController {
  *   jours: Array<{ jour: string; ca: number; variation?: string }>;
  * }>
  */
-static async getChiffreAffairesJournalierMoisActuel(currentUser: CurrentUser) {
-  const now = new Date();
-  const moisDebut = startOfMonth(now);
-  const moisFin = endOfMonth(now);
+  static async getChiffreAffairesJournalierMoisActuel(currentUser: CurrentUser) {
+    const now = new Date();
+    const moisDebut = startOfMonth(now);
+    const moisFin = endOfMonth(now);
 
-  // Récupérer toutes les transactions de type SORTIE (ventes) du mois
-  const transactions = await prisma.transaction.findMany({
-    where: {
-      produit: { idEntreprise: currentUser.idEntreprise },
-      type: "SORTIE",
-      date: {
-        gte: moisDebut,
-        lte: moisFin,
+    // Récupérer toutes les transactions de type SORTIE (ventes) du mois
+    const transactions = await prisma.transaction.findMany({
+      where: {
+        produit: { idEntreprise: currentUser.idEntreprise },
+        type: "SORTIE",
+        date: {
+          gte: moisDebut,
+          lte: moisFin,
+        },
       },
-    },
-    orderBy: { date: "asc" },
-  });
-
-  // 1. Calcul du total du mois
-  const totalMois = transactions.reduce((sum, t) => {
-    return sum + (t.prixUnitaire * t.quantite);
-  }, 0);
-
-  // 2. Regrouper le CA par jour (clé = 'yyyy-MM-dd')
-  const caParJour: Record<string, number> = {};
-
-  transactions.forEach((t) => {
-    const jour = format(t.date, "yyyy-MM-dd");
-    const montant = t.prixUnitaire * t.quantite;
-    caParJour[jour] = (caParJour[jour] || 0) + montant;
-  });
-
-  // 3. Créer la liste complète de tous les jours du mois (même ceux à 0 CA)
-  const joursDuMois: { jour: string; ca: number }[] = [];
-  let dateCourante = new Date(moisDebut);
-
-  while (dateCourante <= moisFin) {
-    const jourStr = format(dateCourante, "yyyy-MM-dd");
-    joursDuMois.push({
-      jour: format(dateCourante, "dd"), // "01", "02", ..., "31"
-      ca: caParJour[jourStr] || 0,
+      orderBy: { date: "asc" },
     });
-    dateCourante.setDate(dateCourante.getDate() + 1);
-  }
 
-  // 4. Ajouter la variation jour/jour — version 100% sûre pour TypeScript
-  const joursAvecVariation = joursDuMois.map((item, index) => {
-    // Cas 1 : premier jour du mois → pas de variation
-    if (index === 0) {
+    // 1. Calcul du total du mois
+    const totalMois = transactions.reduce((sum, t) => {
+      return sum + (t.prixUnitaire * t.quantite);
+    }, 0);
+
+    // 2. Regrouper le CA par jour (clé = 'yyyy-MM-dd')
+    const caParJour: Record<string, number> = {};
+
+    transactions.forEach((t) => {
+      const jour = format(t.date, "yyyy-MM-dd");
+      const montant = t.prixUnitaire * t.quantite;
+      caParJour[jour] = (caParJour[jour] || 0) + montant;
+    });
+
+    // 3. Créer la liste complète de tous les jours du mois (même ceux à 0 CA)
+    const joursDuMois: { jour: string; ca: number }[] = [];
+    let dateCourante = new Date(moisDebut);
+
+    while (dateCourante <= moisFin) {
+      const jourStr = format(dateCourante, "yyyy-MM-dd");
+      joursDuMois.push({
+        jour: format(dateCourante, "dd"), // "01", "02", ..., "31"
+        ca: caParJour[jourStr] || 0,
+      });
+      dateCourante.setDate(dateCourante.getDate() + 1);
+    }
+
+    // 4. Ajouter la variation jour/jour — version 100% sûre pour TypeScript
+    const joursAvecVariation = joursDuMois.map((item, index) => {
+      // Cas 1 : premier jour du mois → pas de variation
+      if (index === 0) {
+        return {
+          ...item,
+          variation: undefined,
+        };
+      }
+
+      // Cas 2 : on est sûr que l'élément précédent existe (index >= 1)
+      const jourPrecedent = (index >= 1) ? joursDuMois[index - 1] : joursDuMois[0];
+      const caPrecedent = jourPrecedent!.ca;
+
+      let variation: string;
+
+      if (caPrecedent === 0) {
+        // Division par zéro → cas spécial
+        variation = item.ca > 0 ? "+∞%" : "0%";
+      } else {
+        const diff = ((item.ca - caPrecedent) / caPrecedent) * 100;
+        variation = (diff > 0 ? "+" : "") + diff.toFixed(1) + "%";
+      }
+
       return {
         ...item,
-        variation: undefined,
+        variation,
       };
-    }
-
-    // Cas 2 : on est sûr que l'élément précédent existe (index >= 1)
-    const jourPrecedent = (index>=1) ? joursDuMois[index - 1] : joursDuMois[0];
-    const caPrecedent = jourPrecedent!.ca;
-
-    let variation: string;
-
-    if (caPrecedent === 0) {
-      // Division par zéro → cas spécial
-      variation = item.ca > 0 ? "+∞%" : "0%";
-    } else {
-      const diff = ((item.ca - caPrecedent) / caPrecedent) * 100;
-      variation = (diff > 0 ? "+" : "") + diff.toFixed(1) + "%";
-    }
+    });
 
     return {
-      ...item,
-      variation,
+      mois: format(moisDebut, "MMMM yyyy"), // ex: "janvier 2026"
+      totalMois,
+      jours: joursAvecVariation,
     };
-  });
+  }
 
-  return {
-    mois: format(moisDebut, "MMMM yyyy"), // ex: "janvier 2026"
-    totalMois,
-    jours: joursAvecVariation,
-  };
-}
+  /**
+ * Retourne l'évolution du solde cumulé, agrégée par jour (solde de fin de journée).
+ * Triée du plus ancien au plus récent.
+ * 
+ * Format idéal pour un line chart : [{ date: string, solde: number }]
+ *
+ * @param currentUser Utilisateur courant avec idEntreprise
+ * @param daysBack Nombre de jours à remonter (par défaut 90)
+ */
+  static async getEvolutionSoldeParJour(
+    currentUser: CurrentUser,
+    daysBack: number = 90
+  ): Promise<Array<{
+    date: string;     // Format 'yyyy-MM-dd'
+    solde: number;    // Solde à la fin de la journée
+  }>> {
+    const compte = await prisma.compte.findUnique({
+      where: { idEntreprise: currentUser.idEntreprise },
+    });
+
+    if (!compte) {
+      throw new Error("Compte de l'entreprise introuvable");
+    }
+
+    const startDate = subDays(new Date(), daysBack);
+
+    const transactions = await prisma.transCompte.findMany({
+      where: {
+        idCompte: compte.id,
+        dateTrans: { gte: startDate },
+      },
+      orderBy: { dateTrans: 'asc' },
+      select: {
+        dateTrans: true,
+        montant: true,
+        type: true,
+      },
+    });
+
+    const dailySolde: Record<string, number> = {};
+    let soldeCourant = compte.montant;
+
+    // On remonte au solde initial en soustrayant toutes les transactions
+    soldeCourant -= transactions.reduce((sum, t) => {
+      return sum + (t.type === 'DEPOT' ? t.montant : -t.montant);
+    }, 0);
+
+    // Parcours chronologique
+    for (const trans of transactions) {
+      const jour = format(trans.dateTrans, 'yyyy-MM-dd');
+
+      soldeCourant += trans.type === 'DEPOT' ? trans.montant : -trans.montant;
+
+      // On garde la dernière valeur du jour (fin de journée)
+      dailySolde[jour] = soldeCourant;
+    }
+
+    // Si aucune transaction récente → on ajoute le solde actuel
+    if (Object.keys(dailySolde).length === 0) {
+      dailySolde[format(new Date(), 'yyyy-MM-dd')] = compte.montant;
+    }
+
+    // Conversion en tableau trié chronologiquement
+    return Object.entries(dailySolde)
+      .map(([dateStr, solde]) => ({
+        date: dateStr,
+        solde,
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }
+
 }

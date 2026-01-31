@@ -7,6 +7,8 @@ import AuthenticationTracker from "../../utils/tasks/AuthenticationTracker.ts";
 import { addDays, startOfMonth } from "date-fns";
 import { sendPasswordResetEmail } from "../../utils/Mail/Mailer.ts";
 import { saveActivity } from "../../utils/History/HistorySaver.ts";
+import CnapsController from "../Cnaps/CnapsController.ts";
+import { userInfo } from "os";
 
 const prisma: PrismaClient = new PrismaClient();
 const { sign, verify } = jwt;
@@ -184,14 +186,7 @@ export default class AuthController {
         }
       });
 
-      const cnapsCompte = await prisma.cnaps.create({
-        data:{
-          montantEmploye: profession.salaire * 0.1,
-          montantEmployeur:profession.salaire * 0.4,
-          numeroCnaps:numCnaps!,
-          idUser:newUser.id
-        }
-      })
+      const cnapsCompte = await CnapsController.add({idPoste:idProfession,idUser:newUser.id,numberCnaps:numCnaps!,idEntreprise:profession.idEntreprise})
 
       return {
         success: true,
