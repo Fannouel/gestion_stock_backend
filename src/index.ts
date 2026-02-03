@@ -15,6 +15,7 @@ import cnapsRouter from './router/cnaps.route.ts'
 import formationRouter from './router/formation.route.ts'
 import payRouter from './router/pay.route.ts'
 import NotificationRouter from './router/notification.route.ts'
+import reportRouter from './router/report.route.ts'
 
 
 dotenv.config()
@@ -38,6 +39,7 @@ app.use('/finance',financeRouter)
 app.use("/rh",rhRouter)
 app.use('/contacts',contactsRouter)
 app.use('/formation', formationRouter)
+app.use('/report',reportRouter)
 app.use("/api",swaggerUiServe, swaggerUiSetup)
 
 //Tache cron pour supprimer les archives expirés

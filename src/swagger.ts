@@ -172,6 +172,16 @@ const options = {
             idEntreprise:{type:"number"},
             updatedIn:{type:"string"}
           }
+        },
+        Report:{
+          type:'object',
+          properties:{
+            id:{type:'number'},
+            idEntreprise:{type:'number'},
+            typeReport:{type:"string",enum:["FORMATION", "ABONNEMENT","SIGNALEMENT"]},
+            sent_at:{type:"string"},
+            message:{type:"string"}
+          }
         }
       }
     },

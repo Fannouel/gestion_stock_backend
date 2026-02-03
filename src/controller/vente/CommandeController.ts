@@ -148,20 +148,22 @@ export default class CommandeController {
             },
                 user
             )
-        }else{
+        } else {
             let nouvelleQuantite = produit.quantite - quantite
-            
-            if (nouvelleQuantite! < 0) {
-            return {
-                success: false,
-                data: "Mise à jour impossible : nouvelle quantité négative."
-            }
-        }
 
-        await prisma.produit.update({
-            where:{id:idProduit},
-            data:{quantite:nouvelleQuantite}
-        })
+            if (nouvelleQuantite! < 0) {
+                return {
+                    success: false,
+                    data: "Mise à jour impossible : nouvelle quantité négative."
+                }
+            }
+
+            const updatedProduct = await prisma.produit.update({
+                where: { id: idProduit },
+                data: { quantite: nouvelleQuantite }
+            })
+
+            console.log({ updatedProduct })
         }
 
         await saveActivity({

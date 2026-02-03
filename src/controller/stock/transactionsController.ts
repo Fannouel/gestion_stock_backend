@@ -70,10 +70,10 @@ export class TransactionController {
         frais = frais * quantite
 
         // Mise à jour du stock
-        // await tx.produit.update({
-        //   where: { id: produitId },
-        //   data: { quantite: nouvelleQuantite },
-        // });
+         await tx.produit.update({
+           where: { id: produitId },
+           data: { quantite: nouvelleQuantite },
+        });
 
         await NotificationController.createAndNotify(
           user.idEntreprise,
@@ -99,10 +99,11 @@ export class TransactionController {
         nouvelleQuantite -= quantite;
         solde! += montantTransaction
 
+
         // Mise à jour du stock
         await tx.produit.update({
           where: { id: produitId },
-          data: { prixVente: prixUnitaire },
+          data: { prixVente: prixUnitaire,quantite:nouvelleQuantite },
         });
 
       }

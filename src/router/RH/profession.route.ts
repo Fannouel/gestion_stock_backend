@@ -111,16 +111,17 @@ professionRouter.post('/',async (req:Request,res:Response)=>{
  *         description: Profession mise à jour
  */
 professionRouter.put('/:id',allAdmin,async (req:Request,res:Response)=>{
-    const {poste,salaire,idEntreprise} = req.body
+    const {poste,salaire} = req.body
     const {id} = req.params
+    console.log(req.body)
 
-    if(poste.trim()!=="" && !isNaN(parseInt(salaire)) && !isNaN(parseInt(idEntreprise)) && !isNaN(parseInt(id!))){
+    if(poste.trim()!=="" && !isNaN(parseInt(salaire)) && !isNaN(req.currentUser?.idEntreprise!) && !isNaN(parseInt(id!))){
         const profession = await ProfessionController.updateProfession(
             parseInt(id!),
             {
                 poste,
                 salaire,
-                idEntreprise
+                idEntreprise:req.currentUser?.idEntreprise!
             },
             req.currentUser!
         )

@@ -93,7 +93,7 @@ export class ProduitController {
        * Création de la transaction
        * @genRef Référence de la transaction
        */
-      let genRef = `TE${Date.now().toString().substring(0, 6)}`
+      let genRef = `TE${Date.now().toString().substring(0, 9)}`
 
       const newProductTransaction = await prisma.transaction.create({
         data: {

@@ -290,10 +290,13 @@ authRouter.post("/login", async (req: Request, res: Response) => {
  *               $ref: '#/components/schemas/ApiResponse'
  */
 authRouter.post("/register", async (req: Request, res: Response) => {
+  console.log(req.body)
   try {
-    const result = await AuthController.register(req.body);
+    const {nom,email,password,idProfession,role,sexe,cin,dateEmbauche,situation,cnapsbool,enfants,numCnaps} = req.body
+    const result = await AuthController.register({nom,email,password,idProfession,role,sexe,cin,dateEmbauche,situation,enfants,cnapsbool,numCnaps});
     res.status(result.success ? 201 : 400).json(result);
   } catch (err: any) {
+    console.log(err)
     res.status(500).json({ success: false, message: err.message || "Erreur serveur" });
   }
 });
