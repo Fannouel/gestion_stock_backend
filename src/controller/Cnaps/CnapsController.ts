@@ -16,12 +16,14 @@ interface newCnapsAccount{
     idPoste:number,
     idUser:number,
     numberCnaps:string,
-    idEntreprise:number
+    idEntreprise:number,
+    montantPersonnel:number,
+    montantEntreprise:number
 }
 export default class CnapsController{
 
     static async add(data:newCnapsAccount){
-        const {idPoste,idUser,numberCnaps,idEntreprise} = data
+        const {idPoste,idUser,numberCnaps,idEntreprise,montantEntreprise,montantPersonnel} = data
 
         const poste = await prisma.profession.findUnique({where:{id:idPoste,idEntreprise}})
 
@@ -49,8 +51,8 @@ export default class CnapsController{
                 data:{
                     idUser,
                     numeroCnaps: numberCnaps,
-                    montantEmploye: (poste.salaire * 0.01),
-                    montantEmployeur: (poste.salaire * 0.13)
+                    montantEmploye: montantPersonnel,//(poste.salaire * 0.01),
+                    montantEmployeur: montantEntreprise //(poste.salaire * 0.13)
                 }
             })
 

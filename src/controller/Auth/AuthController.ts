@@ -119,11 +119,22 @@ export default class AuthController {
     situation: "CELIBATAIRE" | "MARIE";
     enfants: number;
     cnapsbool: boolean;
-    numCnaps?: string
+    numCnaps?: string;
+    montantPersonnel?: number;
+    montantEntreprise?: number;
+    irsabool: boolean;
+    montantIrsa: number;
   }): Promise<ResponseUser> {
-    const { cnapsbool, nom, email, password, idProfession, role, cin, sexe, dateEmbauche, situation, enfants = 0, numCnaps } = data;
+    const { cnapsbool, nom, email, password, idProfession, role, cin, sexe, dateEmbauche, situation, enfants = 0, numCnaps, montantPersonnel, montantEntreprise, irsabool, montantIrsa } = data;
 
-    // Vérifier si l'email existe déjà
+    console.log(data)
+
+    // return {
+    //   success: true,
+    //   message: "Test",
+    // }
+
+    // // Vérifier si l'email existe déjà
     const existingUser = await prisma.utilisateur.findUnique({
       where: { email }
     });
@@ -164,7 +175,7 @@ export default class AuthController {
 
     let newUser
     //Gestion CNAPS
-    if (cnapsbool) {
+    if (cnapsbool && montantEntreprise && montantPersonnel) {
       newUser = await prisma.utilisateur.create({
         data: {
           nom,
@@ -178,15 +189,16 @@ export default class AuthController {
           situation,
           dateEmbauche: new Date(dateEmbauche),
           enfants,
-          boolcnaps:cnapsbool,
-          numeroCnaps:numCnaps!
+          boolcnaps: cnapsbool,
+          numeroCnaps: numCnaps!,
+          irsabool
         },
         include: {
           profession: true
         }
       });
 
-      const cnapsCompte = await CnapsController.add({idPoste:idProfession,idUser:newUser.id,numberCnaps:numCnaps!,idEntreprise:profession.idEntreprise})
+      const cnapsCompte = await CnapsController.add({ idPoste: idProfession, idUser: newUser.id, numberCnaps: numCnaps!, idEntreprise: profession.idEntreprise, montantPersonnel, montantEntreprise })
 
       return {
         success: true,
@@ -194,31 +206,40 @@ export default class AuthController {
       };
     }
 
-      newUser = await prisma.utilisateur.create({
-        data:{
-          nom,
-          email,
-          mdp: hashedPassword,
-          idProfession,
-          role,
-          matricule,
-          cin,
-          sexe,
-          situation,
-          dateEmbauche: new Date(dateEmbauche),
-          enfants,
-          boolcnaps:cnapsbool
-        },
-        include: {
-          profession: true
+    newUser = await prisma.utilisateur.create({
+      data: {
+        nom,
+        email,
+        mdp: hashedPassword,
+        idProfession,
+        role,
+        matricule,
+        cin,
+        sexe,
+        situation,
+        dateEmbauche: new Date(dateEmbauche),
+        enfants,
+        boolcnaps: cnapsbool,
+        irsabool
+      },
+      include: {
+        profession: true
+      }
+    });
+    
+    if (irsabool && montantIrsa) {
+      const irsa = await prisma.irsa.create({
+        data: {
+          idUser: newUser.id,
+          montant: montantIrsa
         }
-      });
-
-      return {
-        success: true,
-        data: newUser
-      };
-    // Créer l'utilisateur
+      })
+    }
+    return {
+      success: true,
+      data: newUser
+    };
+    // // Créer l'utilisateur
 
   }
 
