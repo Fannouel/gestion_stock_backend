@@ -292,8 +292,8 @@ authRouter.post("/login", async (req: Request, res: Response) => {
 authRouter.post("/register", async (req: Request, res: Response) => {
   console.log(req.body)
   try {
-    const {nom,email,password,idProfession,role,sexe,cin,dateEmbauche,situation,cnapsbool,enfants,numCnaps} = req.body
-    const result = await AuthController.register({nom,email,password,idProfession,role,sexe,cin,dateEmbauche,situation,enfants,cnapsbool,numCnaps});
+    // const {nom,email,password,idProfession,role,sexe,cin,dateEmbauche,situation,cnapsbool,enfants,numCnaps} = req.body
+    const result = await AuthController.register(req.body);
     res.status(result.success ? 201 : 400).json(result);
   } catch (err: any) {
     console.log(err)
@@ -422,6 +422,50 @@ authRouter.post("/reset-password", async (req: Request, res: Response) => {
     res.status(200).json({ success: true, message: result.message });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+/**
+ * @swagger
+ * /auth/verify-token:
+ *   post:
+ *     summary: Verifier et renouveler le token si expiré
+ *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - token
+ *             properties:
+ *               token:
+ *                 type: string
+ *                 description: Token JWT
+ *                 example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+ *     responses:
+ *       200:
+ *         description: Token vérifié ou renouvelé
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: string
+ *               example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."  # Le token
+ *       400:
+ *         description: Token invalide ou expiré
+ */
+authRouter.post('/verify-token', async (req: Request, res: Response) => {
+  try {
+    const { token } = req.body;
+    const verifiedToken = await AuthController.verifyToken(token);
+    res.status(200).send(verifiedToken);
+  } catch (error:any) {
+    console.log(error);
+    res.status(400).send({
+      success: false,
+      errorMessage: error.message
+    });
   }
 });
 

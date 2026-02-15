@@ -9,3 +9,5 @@ README.Docker.md
 compose.yaml
 Dockerfile
 .dockerignore
+api-test-curl.bash
+test.txt
