@@ -72,10 +72,10 @@ model Entreprise {
   compte         Compte?
   formations     Formation[]
   Notification   Notification[]
+  reports        report[]
 
   @@index([email])
   @@map("entreprises")
-  reports report[]
 }
 
 enum DureeAbonnement {
@@ -148,6 +148,7 @@ model Utilisateur {
   boolcnaps    Boolean   @default(false)
   numeroCnaps  String?   @unique
   dateEmbauche DateTime
+  irsabool     Boolean   @default(false)
 
   profession       Profession         @relation(fields: [idProfession], references: [id])
   pointages        Pointage[]
@@ -157,8 +158,18 @@ model Utilisateur {
   suiviFormations  SuiviFormation[]
   cnaps            Cnaps[]
   UserNotification UserNotification[]
+  Irsa             Irsa?
 
   @@map("utilisateurs")
+}
+
+model Irsa {
+  id          Int         @id @default(autoincrement())
+  idUser      Int         @unique
+  montant     Int
+  utilisateur Utilisateur @relation(fields: [idUser], references: [id])
+
+  @@map("irsa")
 }
 
 enum TypeConge {
@@ -561,20 +572,20 @@ model UserNotification {
   @@map("user_notifications")
 }
 
-enum TypeReport{
+enum TypeReport {
   FORMATION
   SIGNALEMENT
   ABONNEMENT
 }
 
-model report{
-  id    Int     @id @default(autoincrement())
-  idEntreprise  Int
-  typeReport  TypeReport
-  message   String
-  sent_at   DateTime @default(now())
+model report {
+  id           Int        @id @default(autoincrement())
+  idEntreprise Int
+  typeReport   TypeReport
+  message      String
+  sent_at      DateTime   @default(now())
 
-  entreprise  Entreprise  @relation(fields: [idEntreprise],references: [id])
+  entreprise Entreprise @relation(fields: [idEntreprise], references: [id])
 
   @@map("report")
 }
