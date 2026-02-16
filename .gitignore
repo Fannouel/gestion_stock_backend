@@ -9,3 +9,4 @@ README.Docker.md
 compose.yaml
 Dockerfile
 .dockerignore
+prisma/migrations
