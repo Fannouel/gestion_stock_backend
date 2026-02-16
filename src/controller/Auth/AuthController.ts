@@ -1,10 +1,10 @@
 import { compare, hash } from "bcrypt";
 import crypto from "crypto"
 import { PrismaClient, type Utilisateur } from "../../generated/prisma/index.js";
-import jwt from "jsonwebtoken";
+import jwt, { type JwtPayload } from "jsonwebtoken";
 import type { CurrentUser, LoginPayload, LoginResponse } from "../../interfaces/interfaces.ts";
 import AuthenticationTracker from "../../utils/tasks/AuthenticationTracker.ts";
-import { addDays, startOfMonth } from "date-fns";
+import { addDays, addMinutes, isAfter, startOfMonth } from "date-fns";
 import { sendPasswordResetEmail } from "../../utils/Mail/Mailer.ts";
 import { saveActivity } from "../../utils/History/HistorySaver.ts";
 import CnapsController from "../Cnaps/CnapsController.ts";
@@ -15,7 +15,7 @@ const { sign, verify } = jwt;
 
 // Clé secrète JWT - À stocker dans les variables d'environnement
 const JWT_SECRET = process.env.JWT_TOKEN || "7FUVHVMB!89VA642I0X3C";
-const JWT_EXPIRES_IN = "24h";
+const JWT_EXPIRES_TIME_MINUTES = 1;
 
 interface resetPassword {
   code: string,
@@ -61,17 +61,24 @@ export default class AuthController {
     }
 
     if (await compare(password, user.mdp)) {
-      const token = sign(
+
+      let initializingTokenDate = new Date()
+      const token: string = sign(
         {
           userId: user.id,
           email: user.email,
           nom: user.nom,
           role: user.role,
           idProfession: user.idProfession,
-          idEntreprise: user.profession.entreprise.id
+          idEntreprise: user.profession.entreprise.id,
+          created_at: initializingTokenDate,
+          expires_at: addMinutes(initializingTokenDate, JWT_EXPIRES_TIME_MINUTES)
         },
         JWT_SECRET,
-        { expiresIn: JWT_EXPIRES_IN }
+        {
+          noTimestamp: false,
+          expiresIn: "15MIN"
+        }
       );
 
       await AuthenticationTracker.logLogin(user.id, req);
@@ -98,11 +105,56 @@ export default class AuthController {
     }
   }
 
-  static async verifyToken(token: string): Promise<any> {
+  static async verifyToken(token: string): Promise<string> {
     try {
-      const decoded = verify(token, JWT_SECRET);
-      return decoded;
+      const decoded = verify(token, JWT_SECRET, { ignoreExpiration: true });
+
+      const tokenData: {
+        userId: number,
+        email: string,
+        nom: string,
+        role: string,
+        idProfession: number,
+        idEntreprise: number,
+        iat: number,
+        exp: number,
+        created_at: Date,
+        expires_at: Date
+      } = decoded as any;
+
+      console.log(new Date(tokenData.created_at), new Date(tokenData.expires_at));
+
+      /**
+       * Si le token est expiré, on renouvelle
+       */
+      if (isAfter(new Date(), new Date(tokenData.expires_at))) {
+        console.log("Expiration confirmed.");
+        const { userId, email, nom, role, idProfession, idEntreprise } = tokenData;
+        const newCreatedAt = new Date();
+        const newExpiresAt = addMinutes(newCreatedAt, JWT_EXPIRES_TIME_MINUTES);
+        const newToken: string = sign(
+          {
+            userId,
+            email,
+            nom,
+            role,
+            idProfession,
+            idEntreprise,
+            created_at: newCreatedAt,
+            expires_at: newExpiresAt
+          },
+          JWT_SECRET,
+          {
+            noTimestamp: false,
+            expiresIn: '15m'
+          }
+        );
+        return newToken;
+      }
+
+      return token;
     } catch (error: any) {
+      console.log(error)
       throw new Error("Token invalide ou expiré");
     }
   }
@@ -226,7 +278,7 @@ export default class AuthController {
         profession: true
       }
     });
-    
+
     if (irsabool && montantIrsa) {
       const irsa = await prisma.irsa.create({
         data: {
