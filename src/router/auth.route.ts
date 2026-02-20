@@ -231,6 +231,10 @@ authRouter.post("/login", async (req: Request, res: Response) => {
  *               - enfants
  *               - cnapsbool
  *               - numCnaps
+ *               - montantPersonnel
+ *               - montantEntreprise
+ *               - irsabool
+ *               - montantIrsa
  *             properties:
  *               nom:
  *                 type: string
@@ -270,11 +274,23 @@ authRouter.post("/login", async (req: Request, res: Response) => {
  *                 minLength: 12
  *               cnapsbool:
  *                 type: boolean
- *                 example: false
+ *                 example: true
  *               numCnaps:
  *                 type: string
  *                 example: "C12345678910"
  *                 minLength: 12
+ *               montantPersonnel:
+ *                 type: integer
+ *                 example: 10000
+ *               montantEntreprise:
+ *                 type: integer
+ *                 example: 15000
+ *               irsabool:
+ *                 type: boolean
+ *                 example: true
+ *               montantIrsa:
+ *                 type: integer
+ *                 example: 15000
  *     responses:
  *       201:
  *         description: Utilisateur créé avec succès
