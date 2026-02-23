@@ -18,11 +18,11 @@ let transporter = nodemailer.createTransport({
   },
 });
 
-export const sendPasswordResetEmail = async (email: string, recupCode: string,user:CurrentUser) => {
+export const sendPasswordResetEmail = async (email: string, recupCode: string,idCompanyUser:number) => {
 
   const mailer = await prisma.companyMailer.findFirst({
     where:{entreprise:{
-      id:user.idEntreprise
+      id:idCompanyUser
     }}
   })
   if(!mailer?.id){

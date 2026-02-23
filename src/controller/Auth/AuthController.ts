@@ -321,8 +321,8 @@ export default class AuthController {
   }
 
   // 1. Demande de réinitialisation
-  static async forgotPassword(email: string, currentUser: CurrentUser): Promise<{ message: string }> {
-    const user = await prisma.utilisateur.findUnique({ where: { email } });
+  static async forgotPassword(email: string): Promise<{ message: string }> {
+    const user = await prisma.utilisateur.findUnique({ where: { email }, include: { profession: true } });
 
     if (!user) {
       // Sécurité : on ne dit pas si l'email existe
@@ -343,10 +343,10 @@ export default class AuthController {
       },
     });
 
-    await sendPasswordResetEmail(email, code, currentUser);
+    await sendPasswordResetEmail(email, code, user.profession.idEntreprise);
 
     await saveActivity({
-      idUser: currentUser.userId,
+      idUser: user.id,
       action: "Demande de changement de mot de passe"
     })
 
