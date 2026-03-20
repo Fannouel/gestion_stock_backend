@@ -73,6 +73,7 @@ model Entreprise {
   formations     Formation[]
   Notification   Notification[]
   reports        report[]
+  fournisseurs   Fournisseur[]
 
   @@index([email])
   @@map("entreprises")
@@ -149,6 +150,7 @@ model Utilisateur {
   numeroCnaps  String?   @unique
   dateEmbauche DateTime
   irsabool     Boolean   @default(false)
+  actif        Boolean   @default(true)
 
   profession       Profession         @relation(fields: [idProfession], references: [id])
   pointages        Pointage[]
@@ -211,6 +213,11 @@ enum PayType {
   CHECK
 }
 
+enum productType{
+  VENTE
+  MATIERE_PREMIERE
+}
+
 model Produit {
   id           Int      @id @default(autoincrement())
   numero       String   @unique // ex: REF001
@@ -223,12 +230,25 @@ model Produit {
   idEntreprise Int
   paiement     PayType
   timestamp    DateTime @default(now())
+  finalite     productType
 
   entreprise   Entreprise    @relation(fields: [idEntreprise], references: [id])
   transactions Transaction[]
   commandes    Commande[]
 
   @@map("produits")
+}
+
+model Fournisseur {
+  id    Int   @id   @default(autoincrement())
+  nom   String
+  email String @unique
+  telephone String
+  nif   String
+  stat  String
+  entreprises   Entreprise[]
+
+  @@map("fournisseur")
 }
 
 model Commande {

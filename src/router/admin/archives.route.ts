@@ -9,7 +9,7 @@ const archivesRouter = Router()
  * /admin/archive/:
  *   get:
  *     summary: Lister les archives de l'entreprise
- *     tags: [Admin]
+ *     tags: [Admin/Archive]
  *     security:
  *       - bearerAuth: []
  *     responses:
@@ -23,13 +23,55 @@ archivesRouter.get('/',authAdmin,async (req:Request,res:Response)=>{
 
 })
 
+/**
+ * @swagger
+ * /admin/archive/{id}:
+ *   get:
+ *     summary: Récupérer une archive spécifique par ID avec infos de l'utilisateur responsable
+ *     tags: [Admin/Archive]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Archive détaillée avec responsable
+ *       404:
+ *         description: Archive non trouvée ou accès non autorisé
+ */
+archivesRouter.get('/:id', authAdmin, async (req: Request, res: Response) => {
+
+  const id = parseInt(req.params.id!);
+
+  if (isNaN(id)) {
+    return res.status(400).json({ errorMessage: "L'ID doit être un nombre valide" });
+  }
+
+  try {
+    const archiveDetail = await ArchivesController.getById(id, req.currentUser!);
+
+    if (!archiveDetail) {
+      return res.status(404).json({ errorMessage: "Archive non trouvée ou vous n'y avez pas accès" });
+    }
+
+    res.status(200).json(archiveDetail);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ errorMessage: "Erreur serveur lors de la récupération de l'archive" });
+  }
+});
+
 
 /**
  * @swagger
  * /admin/archive/restore/{id}:
  *   patch:
  *     summary: Restaurer l'archive désigné
- *     tags: [Admin]
+ *     tags: [Admin/Archive]
  *     security:
  *       - bearerAuth: []
  *     parameters:

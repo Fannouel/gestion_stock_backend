@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from "express";
-import { authAdmin, authMiddleware } from "../Middlewares/AuthMiddleware.ts";
+import { allAdmin, authMiddleware } from "../Middlewares/AuthMiddleware.ts";
 import ReportController from "../controller/client/ReportController.ts";
 
 const reportRouter = Router()
@@ -22,7 +22,7 @@ const reportRouter = Router()
  *               items:
  *                 $ref: '#/components/schemas/Report'
  */
-reportRouter.get('/',authAdmin,async(req:Request,res:Response)=>{
+reportRouter.get('/',allAdmin,async(req:Request,res:Response)=>{
     const reports = await ReportController.listReports()
     res.status(200).send(reports)
 })

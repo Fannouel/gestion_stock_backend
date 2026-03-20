@@ -92,7 +92,9 @@ export default class CommandeController {
                     typePaiement
                 },
                 include: {
-                    factures: true
+                    factures: true,
+                    client:true,
+                    produit:true
                 }
             }
         )

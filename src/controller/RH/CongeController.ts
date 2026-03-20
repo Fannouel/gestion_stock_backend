@@ -1,4 +1,5 @@
 // src/controller/RH/CongeController.ts
+import { socketManager } from "../../config/socket.manager.ts";
 import { PrismaClient, TypeConge as PrismaTypeConge } from "../../generated/prisma/index.js";
 import type { CurrentUser } from "../../interfaces/interfaces.ts";
 import { saveActivity } from "../../utils/History/HistorySaver.ts";
@@ -235,6 +236,8 @@ export default class CongeController {
         data: { congeId: id, employeId: conge.idUser },
       }),
     });
+
+    socketManager.emitToUser(user.userId,"Demande congé",valide?"Votre congé a été validé":"Votre congé a été refusé")
 
     return {
       success: true,

@@ -1,7 +1,7 @@
 // src/router/admin/entreprise.routes.ts
 import { Router, type Request, type Response, type NextFunction } from "express";
 import EntrepriseController from "../../controller/admin/EntrepriseController.ts";
-import { supAdmin, authAdmin } from "../../Middlewares/AuthMiddleware.ts";
+import { supAdmin, authAdmin, superAdmin, allAdmin } from "../../Middlewares/AuthMiddleware.ts";
 
 const EntrepriseRouter = Router();
 
@@ -160,7 +160,7 @@ EntrepriseRouter.post("/", async (req: Request, res: Response) => {
  *               items:
  *                 $ref: '#/components/schemas/Entreprise'
  */
-EntrepriseRouter.get("/", authAdmin, async (req: Request, res: Response) => {
+EntrepriseRouter.get("/", supAdmin, async (req: Request, res: Response) => {
   try {
     const entreprises = await EntrepriseController.list();
     res.json(entreprises);
@@ -208,6 +208,48 @@ EntrepriseRouter.put("/:id", authAdmin, validateId, async (req: Request, res: Re
   try {
     const result = await EntrepriseController.modify((req as any).entrepriseId, req.body, req.currentUser!);
     res.status(result.success ? 200 : 400).json(result);
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+/**
+ * @swagger
+ * /admin/entreprise/{id}:
+ *   get:
+ *     summary: Afficher une entreprise par son ID (Admin)
+ *     tags: [Admin - Entreprises]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: ID de l'entreprise
+ *     responses:
+ *       200:
+ *         description: Entreprise listé
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Entreprise'
+ *       400:
+ *         description: ID invalide ou entreprise introuvable
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ApiResponse'
+ */
+EntrepriseRouter.get("/:id", allAdmin, validateId, async (req: Request, res: Response) => {
+  try {
+    const {id} = req.params
+    if(!Number(id)){
+      res.status(400).json({success:false,message:"Identifiant invalide"})
+    }
+    const result = await EntrepriseController.getById(Number(id),req.currentUser!);
+    res.status(200).json(result);
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });
   }

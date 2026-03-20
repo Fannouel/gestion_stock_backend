@@ -1,10 +1,14 @@
 // src/services/produit.service.ts
+import { socketManager } from "../../config/socket.manager.ts";
 import { PrismaClient } from "../../generated/prisma/index.js"; // Importe le client généré
 import type { Produit } from "../../generated/prisma/index.js";
 import { type CurrentUser, type OutPutProduit, type ProduitCreateInput } from "../../interfaces/interfaces.ts";
 import { save } from "../../utils/Archives/ArchiveSaver.ts";
 import { saveActivity } from "../../utils/History/HistorySaver.ts";
+import { sendNotification } from "../../utils/tasks/NotificationGenerator.ts";
 import { NotificationController } from "../Notifications/NotificationsController.ts";
+import { create } from "./fournisseur/fournisseurController.ts";
+import { TransactionController } from "./transactionsController.ts";
 
 
 export const prisma: PrismaClient = new PrismaClient()
@@ -40,7 +44,9 @@ export class ProduitController {
   static async create(data: ProduitCreateInput, user: CurrentUser): Promise<ResponseProduit> {
 
     try {
-      const { numero, nom, prix, vente = 0, transport = 0, type, quantite = 0, idEntreprise, method } = data;
+      const { numero, nom, prix, vente = 0, transport = 0, type, quantite = 0, idEntreprise, method, finalite,
+        nom_fournisseur, telephone_fournisseur, nif, stat, email_fournisseur
+      } = data;
 
       console.log(data)
 
@@ -71,7 +77,8 @@ export class ProduitController {
           type,
           quantite,
           idEntreprise,
-          paiement: method
+          paiement: method,
+          finalite
         },
       });
 
@@ -88,6 +95,23 @@ export class ProduitController {
           quantite: newProduct.quantite,
         }
       );
+
+      /**
+       * @Ajout_fournisseur
+       */
+
+      const fournisseur = await create({
+        nom: nom_fournisseur,
+        telephone: telephone_fournisseur,
+        nif: nif,
+        stat: stat,
+        email: email_fournisseur
+      }, user)
+
+      await saveActivity({
+        idUser: user.userId,
+        action: JSON.stringify({ type: "Ajout d'un fournisseur ", data: { ...fournisseur } }),
+      });
 
       /**
        * Création de la transaction
@@ -142,8 +166,26 @@ export class ProduitController {
 
   // READ ALL
   static async findAll(user: CurrentUser): Promise<OutPutProduit[]> {
+
     return await prisma.produit.findMany({
       where: { idEntreprise: user.idEntreprise },
+      orderBy: { id: 'desc' },
+      select: {
+        id: true,
+        nom: true,
+        numero: true,
+        prixAchat: true,
+        prixVente: true,
+        quantite: true,
+        type: true
+      }
+    });
+  }
+
+  static async findAllForSales(user: CurrentUser): Promise<OutPutProduit[]> {
+
+    return await prisma.produit.findMany({
+      where: { idEntreprise: user.idEntreprise, finalite: "VENTE" },
       orderBy: { id: 'desc' },
       select: {
         id: true,
@@ -229,42 +271,53 @@ export class ProduitController {
   // DELETE
   static async delete(id: number, user: CurrentUser): Promise<ResponseProduit> {
 
-    const count = await prisma.transaction.count({ where: { produitId: id } });
+    const count = await prisma.transaction.count({ where: { produitId: id, type: "SORTIE" } });
     if (count > 0) {
       return {
         success: false,
-        message: "Impossible de supprimer un produit avec des transactions"
+        message: "Impossible de supprimer un produit lié à des ventes."
       }
     }
 
-    const deletedProduct = await prisma.produit.delete({ where: { id } });
-    const deletedTransactions = await prisma.transaction.deleteMany({ where: { produitId: deletedProduct.id } })
+    // Suppression du produit et les transactions entrantes liés
+    const selectedTransactions = await prisma.transaction.findMany({ where: { produitId: id } })
+    console.log(selectedTransactions)
+    selectedTransactions.map(async (transaction) => {
+      await TransactionController.delete(transaction.id, user)
+    })
 
-    const compte = await prisma.compte.findUnique({ where: { idEntreprise: user.idEntreprise } })
-    let solde = compte?.montant!
-    const prixProduit = deletedProduct.prixAchat * deletedProduct.quantite
+    const deletedProduct = await prisma.produit.delete({ where: { id } });
 
     const activity = await saveActivity({
       idUser: user.userId,
-      action: JSON.stringify({ type: "Ajout prix de vente", data: { ...deletedProduct } }),
+      action: JSON.stringify({ type: "Suppression de produit", data: { ...deletedProduct } }),
     });
 
-    const deleteTransactionsActivity = await saveActivity({
-      idUser: user.userId,
-      action: JSON.stringify({ type: "Suppression de transactions", data: { ...deletedTransactions } }),
-    });
-
+    // Archivage du produit
     await save({
       idActivity: activity?.id!,
       dataType: "PRODUCT",
       data: JSON.stringify(deletedProduct)
     })
 
+    const deleteTransactionsActivity = await saveActivity({
+      idUser: user.userId,
+      action: JSON.stringify({ type: "Suppression de transactions", data: { ...selectedTransactions } }),
+    });
+
     await save({
       idActivity: deleteTransactionsActivity?.id!,
       dataType: "TRANSACTION",
-      data: JSON.stringify(deletedTransactions)
+      data: JSON.stringify(selectedTransactions)
     })
+
+    /**
+    * @Update_account_balance
+    * Mettre à jour la valeur du compte après la suppression de transaction
+    */
+    const compte = await prisma.compte.findUnique({ where: { idEntreprise: user.idEntreprise } })
+    let solde = compte?.montant!
+    const prixProduit = deletedProduct.prixAchat * deletedProduct.quantite
 
     const savedAccount = await prisma.compte.update({ where: { idEntreprise: user.idEntreprise }, data: { montant: solde + prixProduit } })
 
@@ -272,7 +325,6 @@ export class ProduitController {
       idUser: user.userId,
       action: JSON.stringify({ type: "Mise à jour de compte", data: { ...savedAccount } })
     });
-
 
     return {
       success: true,

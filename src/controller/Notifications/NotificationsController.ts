@@ -1,4 +1,5 @@
 import { PrismaClient } from "../../generated/prisma/index.js";
+import { sendNotification } from "../../utils/tasks/NotificationGenerator.ts";
 
 const prisma = new PrismaClient();
 
@@ -45,6 +46,19 @@ export class NotificationController {
         data: userNotifs,
       });
     }
+
+    sendNotification(
+      {
+        icon: type==="APPROVISIONNEMENT" ? "truck" : "factory",
+        message,
+        typeNotif: "INFO",
+        idEntreprise,
+        data,
+        emitType: "PRIVATE",
+        createdAt: new Date().toLocaleString(),
+        socketEvent:"stock-mouvement"
+      }
+    )
 
     return notification;
   }

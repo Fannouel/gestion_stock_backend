@@ -248,10 +248,13 @@ export class TransactionController {
   // DELETE (inversion du stock)
   static async delete(id: number, user: CurrentUser): Promise<ResponseTransaction> {
     return await prisma.$transaction(async (tx: any) => {
+      console.log("Suppression de transaction en cours : id =>"+id)
       const transaction = await tx.transaction.findUnique({
         where: { id },
         include: { produit: true },
       });
+
+      console.log({transaction})
 
       if (!transaction) return {
         success: false,

@@ -1,5 +1,5 @@
 import { Router, type Response, type Request } from "express";
-import { authAdmin } from "../../Middlewares/AuthMiddleware.ts";
+import { allAdmin } from "../../Middlewares/AuthMiddleware.ts";
 import AbonnementController from "../../controller/admin/AbonnementController.ts";
 
 const abonnementRouter = Router()
@@ -16,7 +16,7 @@ const abonnementRouter = Router()
  *       200:
  *         description: Abonnements dans l'entreprise     
  */
-abonnementRouter.get('/',authAdmin,async(req:Request,res:Response)=>{
+abonnementRouter.get('/',allAdmin,async(req:Request,res:Response)=>{
     const abonnements = await AbonnementController.list(req.currentUser!)
     res.status(200).send(abonnements)
 })
@@ -47,7 +47,7 @@ abonnementRouter.get('/',authAdmin,async(req:Request,res:Response)=>{
  *       200:
  *         description: Abonnement payé   
  */
-abonnementRouter.post('/pay',authAdmin,async(req:Request,res:Response)=>{
+abonnementRouter.post('/pay',allAdmin,async(req:Request,res:Response)=>{
     const abonnements = await AbonnementController.payer(req.body,req.currentUser!)
     res.status(200).send(abonnements)
 })

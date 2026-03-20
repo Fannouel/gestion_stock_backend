@@ -1,5 +1,6 @@
 import { PrismaClient } from "../../generated/prisma/index.js";
 import type { CurrentUser } from "../../interfaces/interfaces.ts";
+import { sendNotification } from "../../utils/tasks/NotificationGenerator.ts";
 
 const prisma: PrismaClient = new PrismaClient()
 
@@ -17,6 +18,15 @@ export default class ReportController {
                 typeReport,
                 message
             }
+        })
+
+        sendNotification({
+            idEntreprise: user.idEntreprise,
+            message: "Doléance envoyé avec succès",
+            typeNotif: "SUCCESS",
+            data: JSON.stringify(newReport),
+            emitType: "PRIVATE",
+            icon: "check"
         })
 
         return {

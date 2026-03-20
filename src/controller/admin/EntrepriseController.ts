@@ -169,4 +169,15 @@ export default class EntrepriseController{
             message: "Entreprise introuvable"
         }
     }
+
+    static async getById(id:number,user:CurrentUser):Promise<Entreprise | {success:boolean,message:string}>{
+        const company = await prisma.entreprise.findUnique({where:{id}})
+        if(company){
+            return company
+        }
+        return {
+            success: false,
+            message: "PME introuvable."
+        }
+    }
 }

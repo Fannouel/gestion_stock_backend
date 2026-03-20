@@ -1,12 +1,22 @@
 import { hash } from "bcrypt";
-import { PrismaClient } from "../../generated/prisma/index.js";
-// import { env } from "../../index.ts";
+import { PrismaClient, type Activities, type Cnaps, type Conge, type Profession } from "../../generated/prisma/index.js";
 import type { CurrentUser, User, UserPost } from "../../interfaces/interfaces.ts";
-import { endOfDay, isAfter, startOfDay } from "date-fns";
+import { endOfDay, startOfDay } from "date-fns";
 
 const prisma: PrismaClient = new PrismaClient()
 
-export const getAllUsers = async (user: CurrentUser): Promise<User[]> => {
+interface UserWithProfession extends User {
+    id: number;
+    nom: string;
+    email: string;
+    role: string;
+    profession: {
+        poste: string;
+        salaire: number;
+    }
+}
+
+export const getAllUsers = async (user: CurrentUser): Promise<UserWithProfession[]> => {
     return await prisma.utilisateur.findMany({
         select: {
             id: true,
@@ -16,10 +26,10 @@ export const getAllUsers = async (user: CurrentUser): Promise<User[]> => {
             profession: {
                 select: {
                     poste: true,
-                    salaire:true
+                    salaire: true
                 }
             },
-            conges:true
+            conges: true
         },
         where: {
             profession: {
@@ -30,114 +40,228 @@ export const getAllUsers = async (user: CurrentUser): Promise<User[]> => {
     })
 }
 
-export const getUserById = async (id: number, user:CurrentUser): Promise<User> => {
+interface UserById {
+    email: string;
+    nom: string;
+    cnaps: Cnaps | null;
+    numeroCnaps: string | null;
+    profession: Profession;
+    activities: Activities[];
+    cin: string;
+    dateEmbauche: Date;
+    boolcnaps: boolean;
+    telephone: string;
+    conges: Conge[];
+}
+
+export const getUserById = async (id: number, user: CurrentUser): Promise<User> => {
     return await prisma.utilisateur.findUniqueOrThrow({
-        where: { id,profession:{idEntreprise:user.idEntreprise} },
+        where: { id, profession: { idEntreprise: user.idEntreprise } },
         select: {
             nom: true,
             email: true,
-            cnaps:true,
-            numeroCnaps:true,
-            profession:true,
-            activities:true,
-            cin:true,
-            dateEmbauche:true,
-            boolcnaps:true
+            cnaps: true,
+            numeroCnaps: true,
+            profession: true,
+            activities: true,
+            cin: true,
+            dateEmbauche: true,
+            boolcnaps: true,
+            conges: true
         }
     });
 }
 
-/**export const createNewUser = async (newUser: UserPost): Promise<User> => {
+// ─────────────────────────────────────────────
+// Mise à jour d'un utilisateur
+// ─────────────────────────────────────────────
 
-    const matricule = `M${Math.random()*1000}P${newUser.idProfession}`
-
-    return await prisma.utilisateur.create({
-        data: {
-            nom: newUser.nom,
-            email: newUser.email,
-            mdp: await hash(newUser.mdp, 12),
-            idProfession: newUser.idProfession,
-            role: newUser.role,
-            matricule
-        },
-        select: {
-            nom: true,
-            email: true,
-            profession: {
-                select: {
-                    poste: true,
-                    entreprise: {
-                        select: {
-                            nom: true
-                        }
-                    }
-                }
-            }
-        }
-    })
-}*/
+export interface UserUpdatePayload {
+    nom?: string;
+    email?: string;
+    telephone?: string;
+    cin?: string;
+    sexe?: "HOMME" | "FEMME";
+    situation?: "MARIE" | "CELIBATAIRE";
+    enfants?: number;
+    idProfession?: number;
+    role?: "ADMIN" | "USER";
+    boolcnaps?: boolean;
+    numeroCnaps?: string;
+    dateEmbauche?: Date;
+    mdp?: string;
+}
 
 /**
- * Liste les employés ABSENTS aujourd'hui
+ * Met à jour les informations d'un utilisateur appartenant à l'entreprise du currentUser.
  */
+export const updateUser = async (
+    id: number,
+    data: UserUpdatePayload,
+    currentUser: CurrentUser
+) => {
+    // Vérifier que l'utilisateur appartient bien à l'entreprise
+    const existing = await prisma.utilisateur.findUnique({
+        where: { id },
+        include: { profession: true }
+    });
+
+    if (!existing || existing.profession.idEntreprise !== currentUser.idEntreprise) {
+        throw new Error("Utilisateur introuvable ou accès non autorisé.");
+    }
+
+    // Si le poste change, vérifier que la nouvelle profession appartient à la même entreprise
+    if (data.idProfession) {
+        const profession = await prisma.profession.findUnique({
+            where: { id: data.idProfession }
+        });
+        if (!profession || profession.idEntreprise !== currentUser.idEntreprise) {
+            throw new Error("Profession introuvable ou non autorisée.");
+        }
+    }
+
+    // Hacher le mot de passe si fourni
+    const mdpHash = data.mdp ? await hash(data.mdp, 12) : undefined;
+
+    return await prisma.utilisateur.update({
+        where: { id },
+        data: {
+            ...(data.nom         && { nom: data.nom }),
+            ...(data.email       && { email: data.email }),
+            ...(data.telephone   && { telephone: data.telephone }),
+            ...(data.cin         && { cin: data.cin }),
+            ...(data.sexe        && { sexe: data.sexe }),
+            ...(data.situation   && { situation: data.situation }),
+            ...(data.enfants !== undefined && { enfants: data.enfants }),
+            ...(data.idProfession && { idProfession: data.idProfession }),
+            ...(data.role        && { role: data.role }),
+            ...(data.boolcnaps !== undefined && { boolcnaps: data.boolcnaps }),
+            ...(data.numeroCnaps && { numeroCnaps: data.numeroCnaps }),
+            ...(data.dateEmbauche && { dateEmbauche: new Date(data.dateEmbauche) }),
+            ...(mdpHash          && { mdp: mdpHash }),
+        },
+        select: {
+            id: true,
+            nom: true,
+            email: true,
+            role: true,
+            profession: {
+                select: { poste: true, salaire: true }
+            }
+        }
+    });
+};
+
+// ─────────────────────────────────────────────
+// Désactivation d'un utilisateur
+// Nécessite le champ `actif Boolean @default(true)`
+// sur le modèle Utilisateur dans schema.prisma
+// ─────────────────────────────────────────────
+
+/**
+ * Désactive un utilisateur (soft delete) en passant `actif` à false.
+ * Le compte est conservé en base mais l'utilisateur ne peut plus se connecter
+ * (à coupler avec une vérification dans le middleware d'authentification).
+ */
+export const deactivateUser = async (id: number, currentUser: CurrentUser) => {
+    const existing = await prisma.utilisateur.findUnique({
+        where: { id },
+        include: { profession: true }
+    });
+
+    if (!existing || existing.profession.idEntreprise !== currentUser.idEntreprise) {
+        throw new Error("Utilisateur introuvable ou accès non autorisé.");
+    }
+
+    return await prisma.utilisateur.update({
+        where: { id },
+        data: { actif: false },
+        select: { id: true, nom: true, email: true, actif: true }
+    });
+};
+
+/**
+ * Réactive un utilisateur précédemment désactivé.
+ */
+export const reactivateUser = async (id: number, currentUser: CurrentUser) => {
+    const existing = await prisma.utilisateur.findUnique({
+        where: { id },
+        include: { profession: true }
+    });
+
+    if (!existing || existing.profession.idEntreprise !== currentUser.idEntreprise) {
+        throw new Error("Utilisateur introuvable ou accès non autorisé.");
+    }
+
+    return await prisma.utilisateur.update({
+        where: { id },
+        data: { actif: true },
+        select: { id: true, nom: true, email: true, actif: true }
+    });
+};
+
+// ─────────────────────────────────────────────
+// Suppression définitive d'un utilisateur
+// ─────────────────────────────────────────────
+
+/**
+ * Supprime définitivement un utilisateur et toutes ses données liées.
+ * ⚠️  Irréversible — à réserver aux admins.
+ */
+export const deleteUser = async (id: number, currentUser: CurrentUser) => {
+    const existing = await prisma.utilisateur.findUnique({
+        where: { id },
+        include: { profession: true }
+    });
+
+    if (!existing || existing.profession.idEntreprise !== currentUser.idEntreprise) {
+        throw new Error("Utilisateur introuvable ou accès non autorisé.");
+    }
+
+    // Supprimer les données dépendantes en cascade si non géré par Prisma
+    await prisma.utilisateur.delete({ where: { id } });
+
+    return { message: `Utilisateur #${id} supprimé définitivement.` };
+};
+
+// ─────────────────────────────────────────────
+// Absents / Présents
+// ─────────────────────────────────────────────
+
 export const absents = async (currentUser: CurrentUser) => {
 
     const todayStart = startOfDay(new Date());
     const todayEnd = endOfDay(new Date());
 
-    // Récupérer tous les utilisateurs de l'entreprise
     const employes = await prisma.utilisateur.findMany({
         where: {
-            profession: {
-                idEntreprise: currentUser.idEntreprise
-            }
+            profession: { idEntreprise: currentUser.idEntreprise }
         },
-        select: {
-            id: true,
-            nom: true,
-            email: true
-        },
+        select: { id: true, nom: true, email: true },
     });
 
     const personnelEnConge = await prisma.conge.findMany({
-        where:{
-            utilisateur:{
-                profession:{
-                    idEntreprise: currentUser.idEntreprise
-                }
+        where: {
+            utilisateur: {
+                profession: { idEntreprise: currentUser.idEntreprise }
             },
-            dateFin:{
-                gt: new Date()
-            }
+            dateFin: { gt: new Date() }
         }
-    })
+    });
 
-    // Récupérer les pointages d'aujourd'hui
     const pointagesAujourdhui = await prisma.pointage.findMany({
         where: {
-            in: {
-                gte: todayStart,
-                lte: todayEnd
-            },
+            in: { gte: todayStart, lte: todayEnd },
         },
-        select: {
-            idUser: true
-        },
+        select: { idUser: true },
     });
 
     const notAbsentIds = new Set(pointagesAujourdhui.map((p) => p.idUser));
-
-    // Ne pas inclure les personnels en congé dans les absents.
-    personnelEnConge.map(pec=>{
-        notAbsentIds.add(pec.id)
-    })
+    personnelEnConge.forEach(pec => notAbsentIds.add(pec.id));
 
     return employes.filter((e) => !notAbsentIds.has(e.id));
 };
 
-/**
- * Liste les employés PRÉSENTS aujourd'hui
- */
 export const presents = async (currentUser: CurrentUser) => {
 
     const todayStart = startOfDay(new Date());
@@ -145,10 +269,7 @@ export const presents = async (currentUser: CurrentUser) => {
 
     const pointagesAujourdhui = await prisma.pointage.findMany({
         where: {
-            in: {
-                gte: todayStart,
-                lte: todayEnd
-            },
+            in: { gte: todayStart, lte: todayEnd },
         },
         include: {
             utilisateur: {
@@ -157,41 +278,33 @@ export const presents = async (currentUser: CurrentUser) => {
                     nom: true,
                     email: true,
                     profession: {
-                        select: {
-                            poste: true,
-                            idEntreprise: true
-                        }
+                        select: { poste: true, idEntreprise: true }
                     }
                 },
             },
         },
     });
 
-    // Filtrer par entreprise
     return pointagesAujourdhui.map((p) => p.utilisateur).filter((u) => {
         return u.profession?.idEntreprise === currentUser.idEntreprise;
     });
 };
 
-
-export const faireConge = async (id:number,data:{debut:Date,fin:Date,type:"FERIE"|"MALADIE"|"SIMPLE"},user:CurrentUser)=>{
+export const faireConge = async (id: number, data: { debut: Date, fin: Date, type: "FERIE" | "MALADIE" | "SIMPLE" }, user: CurrentUser) => {
     const personnel = await prisma.utilisateur.findUnique({
-        where:{id,profession:{idEntreprise:user.idEntreprise}}
-    })
+        where: { id, profession: { idEntreprise: user.idEntreprise } }
+    });
 
-    if(!personnel){
-        throw new Error("Utilisateur introuvable.")
-    }else{
-        const conge = await prisma.conge.create({
-            data:{
-                idUser:personnel.id,
-                dateDebut: new Date(data.debut),
-                dateFin: new Date(data.fin),
-                type: data.type
-            }
-        })
-
-        return conge
+    if (!personnel) {
+        throw new Error("Utilisateur introuvable.");
     }
 
-}
+    return await prisma.conge.create({
+        data: {
+            idUser: personnel.id,
+            dateDebut: new Date(data.debut),
+            dateFin: new Date(data.fin),
+            type: data.type
+        }
+    });
+};

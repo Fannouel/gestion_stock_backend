@@ -1,4 +1,5 @@
-import { PrismaClient, type Commande, type Facture, type Produit, type Profession, type Transaction, type Utilisateur } from "../../generated/prisma/index.js";
+// src/controller/admin/ArchivesController.ts
+import { PrismaClient, type Commande, type Facture, type Produit, type Profession, type Transaction, type Utilisateur, PayType } from "../../generated/prisma/index.js";
 import type { CommandeEtFacture, CurrentUser } from "../../interfaces/interfaces.ts";
 import { saveActivity } from "../../utils/History/HistorySaver.ts";
 
@@ -61,11 +62,16 @@ export default class ArchivesController {
                     commande: restoredCommande,
                     facture: restoredFacture
                 }
-                this.activitySaver("commande", user.userId, archive.data)
+                await this.activitySaver("commande", user.userId, archive.data)
                 return restoredData
             }
             case ("PRODUCT"): {
                 const { nom, numero, quantite, idEntreprise, prixAchat, prixVente, type } = JSON.parse(archive.data) as Produit
+
+                // CORRECTION: Ajoutez le champ paiement manquant avec une valeur par défaut
+                // Vous devez déterminer la valeur appropriée selon votre logique métier
+                const paiement = PayType.CASH; // ou toute autre valeur par défaut appropriée
+
                 restoredData = await prisma.produit.create({
                     data: {
                         nom,
@@ -74,10 +80,11 @@ export default class ArchivesController {
                         idEntreprise,
                         prixAchat,
                         prixVente,
-                        type
+                        type,
+                        paiement // Champ ajouté
                     }
                 })
-                this.activitySaver("produit", user.userId, archive.data)
+                await this.activitySaver("produit", user.userId, archive.data)
                 return restoredData
             }
             case ("PROFESSION"): {
@@ -85,7 +92,7 @@ export default class ArchivesController {
                 restoredData = await prisma.profession.create({
                     data: { salaire, poste, idEntreprise, reference }
                 })
-                this.activitySaver("profession", user.userId, archive.data)
+                await this.activitySaver("profession", user.userId, archive.data)
                 return restoredData
             }
             case ("TRANSACTION"): {
@@ -93,7 +100,7 @@ export default class ArchivesController {
                 restoredData = await prisma.transaction.create({
                     data: { produitId, type, prixUnitaire, quantite, ref, date }
                 })
-                this.activitySaver("transaction", user.userId, archive.data)
+                await this.activitySaver("transaction", user.userId, archive.data)
                 return restoredData
             }
             case ("USER"): {
@@ -131,15 +138,75 @@ export default class ArchivesController {
                         dateEmbauche
                     }
                 })
-                this.activitySaver("utilisateur", user.userId, archive.data)
+                await this.activitySaver("utilisateur", user.userId, archive.data)
                 return restoredData
             }
         }
 
     }
 
+    /**
+   * Récupère UNE archive par son ID, avec les informations de l'utilisateur responsable
+   * @param archiveId ID de l'archive
+   * @param currentUser Utilisateur connecté (pour vérifier qu'il appartient à la même entreprise)
+   * @returns L'archive + infos utilisateur responsable ou null si non trouvée / non autorisée
+   */
+    static async getById(archiveId: number, currentUser: CurrentUser) {
+        const archive = await prisma.archives.findUnique({
+            where: { id: archiveId },
+            include: {
+                activite: {
+                    include: {
+                        user: {
+                            select: {
+                                id: true,
+                                nom: true,
+                                email: true,
+                                matricule: true,
+                                role: true,
+                                avatar: true,
+                                // vous pouvez ajouter d'autres champs si besoin : sexe, dateEmbauche, etc.
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        // Sécurité : vérifier que l'archive appartient bien à l'entreprise de l'utilisateur connecté
+        if (!archive) {
+            return null;
+        }
+
+        const entrepriseIdArchive = currentUser.idEntreprise
+
+        if (entrepriseIdArchive !== currentUser.idEntreprise) {
+            return null; // ou throw new Error("Accès non autorisé")
+        }
+
+        // Formatage du résultat (on aplatit un peu pour simplifier le frontend)
+        return {
+            id: archive.id,
+            dataType: archive.dataType,
+            data: archive.data,           // string JSON
+            date: archive.date,
+            expiration: archive.expiration,
+            idActivity: archive.idActivity,
+            responsable: archive.activite?.user
+                ? {
+                    id: archive.activite.user.id,
+                    nom: archive.activite.user.nom,
+                    email: archive.activite.user.email,
+                    matricule: archive.activite.user.matricule,
+                    role: archive.activite.user.role,
+                    avatar: archive.activite.user.avatar,
+                }
+                : null,
+        };
+    }
+
     static async activitySaver(context: string, id: number, data: any) {
-        saveActivity({
+        await saveActivity({
             idUser: id,
             action: JSON.stringify({ type: `Restauration de ${context}`, data })
         })

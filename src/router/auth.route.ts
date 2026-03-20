@@ -435,7 +435,7 @@ authRouter.post("/forgot-password", async (req: Request, res: Response) => {
  *       400:
  *         description: Code invalide ou expiré
  */
-authRouter.post("/reset-password", authMiddleware, async (req: Request, res: Response) => {
+authRouter.post("/reset-password", async (req: Request, res: Response) => {
   try {
     const result = await AuthController.resetPassword(req.body,req.currentUser!);
     res.status(200).json(result);

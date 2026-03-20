@@ -19,7 +19,8 @@ const JWT_EXPIRES_TIME_MINUTES = 1;
 
 interface resetPassword {
   code: string,
-  newPassword: string
+  newPassword: string,
+  email:string
 }
 
 interface ResponseUser {
@@ -317,15 +318,20 @@ export default class AuthController {
   }
 
   private static generateResetCode(): string {
-    return crypto.randomBytes(7).toString("hex");
-  }
+  // Générer 3 bytes (24 bits) ce qui donne environ 16 millions de possibilités
+  const randomBytes = crypto.randomBytes(3);
+  // Convertir en entier et prendre les 6 derniers chiffres
+  const randomNumber = randomBytes.readUIntBE(0, 3);
+  // Formater pour avoir toujours 6 chiffres
+  return (randomNumber % 1000000).toString().padStart(6, '0');
+}
 
   // 1. Demande de réinitialisation
-  static async forgotPassword(email: string): Promise<{ message: string }> {
+  static async forgotPassword(email: string): Promise<any> {
     const user = await prisma.utilisateur.findUnique({ where: { email }, include: { profession: true } });
 
+    console.log(user)
     if (!user) {
-      // Sécurité : on ne dit pas si l'email existe
       return { message: "Si l'adresse existe, un e-mail a été envoyé." };
     }
 
@@ -343,23 +349,29 @@ export default class AuthController {
       },
     });
 
-    await sendPasswordResetEmail(email, code, user.profession.idEntreprise);
+    const mailSending = await sendPasswordResetEmail(email, code, user.profession.idEntreprise);
 
     await saveActivity({
       idUser: user.id,
       action: "Demande de changement de mot de passe"
     })
 
-    return { message: "Si l'adresse existe, un e-mail a été envoyé." };
+    return mailSending
   }
 
   // 2. Vérification du token + réinitialisation
-  static async resetPassword(data: resetPassword, user: CurrentUser): Promise<{ message: string }> {
+  static async resetPassword(data: resetPassword): Promise<{ success:boolean, message: string }> {
 
-    const { newPassword, code } = data
+    const { newPassword, code,email } = data
+
+    const user = await prisma.utilisateur.findUnique({ where: { email } });
+
+    if (!user) {
+      return { success: false, message: "Utilisateur introuvable." }
+    }
 
     if (newPassword.length < 6) {
-      throw new Error("Le mot de passe doit faire au moins 6 caractères");
+      return { success: false, message: "Le mot de passe doit contenir au moins 6 caractères." }
     }
 
     const resetRequest = await prisma.passwordReset.findUnique({
@@ -367,15 +379,15 @@ export default class AuthController {
     });
 
     if (!resetRequest) {
-      throw new Error("Code invalide ou expiré");
+      return { success: false, message: "Code de récupération invalide." }
     }
 
     if (resetRequest.used) {
-      throw new Error("Ce code a déjà été utilisé");
+      return { success: false, message: "Ce code a déjà été utilisé." }
     }
 
     if (new Date() > resetRequest.expiresAt) {
-      throw new Error("Ce code a expiré. Veuillez refaire une demande.");
+      return { success: false, message: "Ce code a expiré. Veuillez demander une nouvelle réinitialisation." }
     }
 
     // Mettre à jour le mot de passe
@@ -396,11 +408,11 @@ export default class AuthController {
     await AuthenticationTracker.logLogout((await updatedUser).id);
 
     await saveActivity({
-      idUser: user.userId,
+      idUser: user.id,
       action: "Changement de mot de passe"
     })
 
-    return { message: "Mot de passe réinitialisé avec succès !" };
+    return { success:true ,message: "Mot de passe réinitialisé avec succès !" };
 
   }
 }

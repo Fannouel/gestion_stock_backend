@@ -116,7 +116,13 @@ export interface ProduitCreateInput {
     transport?: number;
     vente?: number;
     idEntreprise: number,
-    method: "CASH" | "CREDIT"
+    method: "CASH" | "CREDIT",
+    finalite: "MATIERE_PREMIERE" | "VENTE"
+    nom_fournisseur: string,
+    telephone_fournisseur: string,
+    nif: string,
+    stat: string,
+    email_fournisseur: string,
 }
 
 export interface ProduitUpdateInput {

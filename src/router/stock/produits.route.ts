@@ -199,6 +199,29 @@ ProduitRouter.get("/", authMiddleware, async (req: Request, res: Response) => {
 
 /**
  * @swagger
+ * /stock/produit/sales:
+ *   get:
+ *     summary: Lister tous les produits de l'entreprise
+ *     tags: [Stock - Produits]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Liste complète des produits
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/Produit'
+ */
+ProduitRouter.get("/sales", authMiddleware, async (req: Request, res: Response) => {
+  const produits = await ProduitController.findAllForSales(req.currentUser!);
+  res.json(produits);
+});
+
+/**
+ * @swagger
  * /stock/produit/alerts:
  *   get:
  *     summary: Produits en rupture de stock (quantité = 0)
