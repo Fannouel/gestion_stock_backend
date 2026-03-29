@@ -20,22 +20,46 @@ import stockRouter from './router/stock.route.ts';
 import venteRouter from './router/vente.route.ts';
 import { swaggerUiServe, swaggerUiSetup } from './swagger.ts';
 import { deleteExpiredBlacklistedToken, markLateFacture, startArchiveCleanupCron } from './utils/tasks/ExpirationViewer.ts';
-import { checkExpiredProducts } from './utils/tasks/StockMonitoring.ts';
+import { checkExpiredProducts, checkLowStockProducts } from './utils/tasks/StockMonitoring.ts';
 import crypto from 'crypto';
+import path from 'path';
+import adminAccountRouter from './router/admin/adminAccount.route.ts';
+import { initializeAllCronJobs } from './utils/tasks/cronTasks.ts';
 
 dotenv.config();
 
+// ── Origine frontend (une seule source de vérité) ──────────────────────────
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+
 const app: Express = express();
-
-// ✅ Middlewares Express EN PREMIER, avant tout le reste
+const corsOptions = {
+  origin: [
+    FRONTEND_URL,
+    'http://localhost:5174',
+    'http://localhost:3000',
+    'http://127.0.0.1:5173',
+    'http://127.0.0.1:5174',
+    'http://localhost:8081',
+    'http://127.0.0.1:8081'
+  ],
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With'],
+  credentials: true,
+  optionsSuccessStatus: 200
+};
+// ── Middlewares Express ────────────────────────────────────────────────────
 app.use(express.json());
-app.use(cors({
-  origin: '*',
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
-}));
+app.use(cors(
+  // {
+  //   origin: FRONTEND_URL,       // ← plus de '*'
+  //   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  //   allowedHeaders: ['Content-Type', 'Authorization'],
+  //   credentials: true,          // ← compatible maintenant que origin est explicite
+  // }
+  corsOptions
+));
 
-// Routes
+// ── Routes ─────────────────────────────────────────────────────────────────
 app.use('/auth', authRouter);
 app.use('/admin', AdminRouter);
 app.use('/cnaps', cnapsRouter);
@@ -48,38 +72,50 @@ app.use("/rh", rhRouter);
 app.use('/contacts', contactsRouter);
 app.use('/formation', formationRouter);
 app.use('/report', reportRouter);
+app.use('/client', adminAccountRouter)
 app.use("/api", swaggerUiServe, swaggerUiSetup);
 
-// ✅ Serveur HTTP créé après les middlewares Express
+// ── Fichiers statiques ─────────────────────────────────────────────────────
+app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+
+// ── Serveur HTTP ───────────────────────────────────────────────────────────
 const server = http.createServer(app);
 
-// ✅ socket.config.ts est maintenant la source unique de vérité pour la config
+// ── Config Socket.IO ───────────────────────────────────────────────────────
 const socketConfig = {
   cors: {
-    origin: process.env.FRONTEND_URL || "*", // ✅ Utiliser une variable d'env en prod
-    methods: ["GET", "POST"],
-    credentials: true
+    origin: FRONTEND_URL,     // ← même valeur, plus de '*'
+    methods: ['GET', 'POST'],
+    credentials: true,
   },
   pingTimeout: 60000,
   pingInterval: 25000,
-  transports: ['websocket', 'polling'] as const
+  transports: ['websocket', 'polling'] as const,
 };
 
-// Initialiser Socket.IO
+// ── Initialisation Socket.IO ───────────────────────────────────────────────
 const io = socketManager.initialize(server, socketConfig);
 setupSocketHandlers(io);
 
-// Tâches cron
-startArchiveCleanupCron();
-deleteExpiredBlacklistedToken();
-markLateFacture();
-checkExpiredProducts();
+// // ── Tâches cron ───────────────────────────────────────────────────────────
+// startArchiveCleanupCron();
+// deleteExpiredBlacklistedToken();
+// markLateFacture();
+// checkExpiredProducts();
+// checkLowStockProducts();
 
+// ── Démarrage ─────────────────────────────────────────────────────────────
 server.listen(3000, () => {
   console.log('🚀 Serveur Express et Socket.IO démarré sur le port 3000');
+  console.log(`🌐 CORS autorisé pour : ${FRONTEND_URL}`);
+
+  //Demarrage et centralisation des taches cron
+  setTimeout(() => {
+    initializeAllCronJobs();
+  }, 5000); 
 });
 
-// Arrêt propre
+// ── Arrêt propre ───────────────────────────────────────────────────────────
 process.on('SIGTERM', () => {
   console.log('SIGTERM received, closing server...');
   socketManager.close();
@@ -92,6 +128,6 @@ process.on('SIGINT', () => {
   server.close(() => process.exit(0));
 });
 
-console.log(crypto.randomBytes(7).toString("hex").toUpperCase().substring(0,7))
+console.log(crypto.randomBytes(7).toString("hex").toUpperCase().substring(0, 7));
 
 export { server };

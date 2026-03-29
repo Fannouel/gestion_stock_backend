@@ -12,22 +12,9 @@ import {
   deleteParagraphe,
 } from '../../controller/formation/CoursesController.ts';
 import { authAdmin, authMiddleware } from '../../Middlewares/AuthMiddleware.ts';
-import { uploadVideo, uploadImage, uploadDocument, uploadAny } from '../../config/multer.config.ts'; // Ajoutez cette ligne
+import { uploadVideo, uploadImage, uploadDocument, uploadAny } from '../../config/multer.config.ts';
 
 const CoursesRouter = Router();
-
-// Middleware Multer pour les uploads
-const handleFileUpload = (uploadMiddleware: any) => (req: any, res: any, next: any) => {
-  uploadMiddleware(req, res, (err: any) => {
-    if (err) {
-      return res.status(400).json({
-        error: 'Erreur lors de l\'upload du fichier',
-        details: err.message,
-      });
-    }
-    next();
-  });
-};
 
 // --- Lecon Routes ---
 
@@ -37,7 +24,7 @@ CoursesRouter.get('/lecons/:id', authMiddleware, getLeconById);
 
 /**
  * @swagger
- * /formation/lecons:
+ * /formation/cours/lecons:
  *   post:
  *     summary: Crée une nouvelle leçon avec éventuellement une vidéo
  *     tags: [Leçons]
@@ -56,6 +43,13 @@ CoursesRouter.get('/lecons/:id', authMiddleware, getLeconById);
  *                 type: string
  *               idFormation:
  *                 type: integer
+ *               ordre:
+ *                 type: integer
+ *               contenuTexte:
+ *                 type: string
+ *               format:
+ *                 type: string
+ *                 description: VIDEO / TEXT / IMAGE
  *               fichierVideo:
  *                 type: string
  *                 format: binary
@@ -63,17 +57,6 @@ CoursesRouter.get('/lecons/:id', authMiddleware, getLeconById);
  *     responses:
  *       201:
  *         description: Leçon créée avec succès
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                 data:
- *                   $ref: '#/components/schemas/Lecon'
- *                 message:
- *                   type: string
  *       400:
  *         description: Erreur de validation ou d'upload
  *       500:
@@ -82,13 +65,13 @@ CoursesRouter.get('/lecons/:id', authMiddleware, getLeconById);
 CoursesRouter.post(
   '/lecons',
   authAdmin,
-  handleFileUpload(uploadVideo.single('fichierVideo')),
+  uploadVideo.single('fichierVideo'),
   createLecon
 );
 
 /**
  * @swagger
- * /formation/lecons/{id}:
+ * /formation/cours/lecons/{id}:
  *   put:
  *     summary: Met à jour une leçon existante avec option pour remplacer la vidéo
  *     tags: [Leçons]
@@ -123,7 +106,7 @@ CoursesRouter.post(
 CoursesRouter.put(
   '/lecons/:id',
   authAdmin,
-  handleFileUpload(uploadVideo.single('fichierVideo')),
+  uploadVideo.single('fichierVideo'),
   updateLecon
 );
 
@@ -137,7 +120,7 @@ CoursesRouter.get('/paragraphes/:id', authMiddleware, getParagrapheById);
 
 /**
  * @swagger
- * /formation/paragraphes:
+ * /formation/cours/paragraphes:
  *   post:
  *     summary: Crée un nouveau paragraphe avec éventuellement un média
  *     tags: [Leçons]
@@ -167,13 +150,13 @@ CoursesRouter.get('/paragraphes/:id', authMiddleware, getParagrapheById);
 CoursesRouter.post(
   '/paragraphes',
   authAdmin,
-  handleFileUpload(uploadAny.single('fichierMedia')),
+  uploadAny.single('fichierMedia'),
   createParagraphe
 );
 
 /**
  * @swagger
- * /formation/paragraphes/{id}:
+ * /formation/cours/paragraphes/{id}:
  *   put:
  *     summary: Met à jour un paragraphe existant avec option pour remplacer le média
  *     tags: [Leçons]
@@ -208,7 +191,7 @@ CoursesRouter.post(
 CoursesRouter.put(
   '/paragraphes/:id',
   authAdmin,
-  handleFileUpload(uploadAny.single('fichierMedia')),
+  uploadAny.single('fichierMedia'),
   updateParagraphe
 );
 

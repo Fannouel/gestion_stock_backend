@@ -135,7 +135,7 @@ const validateId = (req: Request, res: Response, next: NextFunction) => {
  */
 EntrepriseRouter.post("/", async (req: Request, res: Response) => {
   try {
-    const result = await EntrepriseController.add(req.body, req.currentUser!);
+    const result = await EntrepriseController.add(req.body);
     res.status(result.success ? 201 : 400).json(result);
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message || "Erreur serveur" });

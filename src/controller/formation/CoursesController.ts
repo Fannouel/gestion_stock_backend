@@ -1,7 +1,7 @@
 import { PrismaClient } from '../../generated/prisma/index.js';
 import { type Request, type Response } from 'express';
-import MinioService from '../../services/minio.service.ts';
-import {BUCKETS} from '../../config/minio.config.ts'
+import fs from 'fs';
+import path from 'path';
 
 const prisma = new PrismaClient();
 
@@ -17,8 +17,9 @@ export const getAllLecons = async (req: Request, res: Response): Promise<void> =
     const lecons = await prisma.lecon.findMany({
       where: { idFormation: parseInt(idFormation) },
       include: {
-        paragraphes: true, // Inclure les paragraphes si nécessaire
+        paragraphes: true,
       },
+      orderBy: { ordre: 'asc' }
     });
     res.status(200).json(lecons);
   } catch (error: any) {
@@ -49,31 +50,42 @@ export const getLeconById = async (req: Request, res: Response): Promise<void> =
 
 export const createLecon = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { titre, contenuTexte, idFormation, ordre, format } = req.body;
+    const { titre, contenuTexte, idFormation, ordre, format = "TEXTE" } = req.body;
     
-    // Vérifier si un fichier vidéo est uploadé
+    console.log('Request body:', req.body);
+    console.log('Uploaded file:', (req as any).file);
+
     let fichierVideo = null;
-    if (req.file) {
-      // Uploader la vidéo vers MinIO
-      const uploadResult = await MinioService.uploadVideo(req.file);
-      fichierVideo = uploadResult.fileUrl; // Stocker l'URL de la vidéo
+    let fichierImage = null;
+    
+    // Récupérer le fichier uploadé (ajouté par multer)
+    const uploadedFile = (req as any).file;
+    
+    if (uploadedFile && format === 'VIDEO') {
+      // Multer already saved the file, just store the path
+      fichierVideo = '/' + uploadedFile.path.replace(/\\/g, '/');
+      console.log('Video saved at:', fichierVideo);
+    } else if (uploadedFile && format === 'IMAGE') {
+      fichierImage = '/' + uploadedFile.path.replace(/\\/g, '/');
+      console.log('Image saved at:', fichierImage);
     }
 
     const lecon = await prisma.lecon.create({
       data: {
         titre,
-        contenuTexte,
+        contenuTexte: format === 'TEXTE' ? contenuTexte : null,
         idFormation: parseInt(idFormation),
-        ordre,
-        urlVideo:fichierVideo,
-        format // Ajouter le chemin/URL de la vidéo
+        ordre: parseInt(ordre),
+        format,
+        urlVideo: fichierVideo,
+        urlImage: fichierImage,
       },
     });
 
     res.status(201).json({
       success: true,
       data: lecon,
-      message: 'Leçon créée avec succès' + (req.file ? ' (avec vidéo uploadée)' : ''),
+      message: 'Leçon créée avec succès' + (uploadedFile ? ' (avec fichier uploadé)' : ''),
     });
   } catch (error: any) {
     console.error(error);
@@ -84,41 +96,71 @@ export const createLecon = async (req: Request, res: Response): Promise<void> =>
 export const updateLecon = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const { titre, contenuTexte, fichierVideo } = req.body;
+    const { titre, contenuTexte, format } = req.body;
     
-    // Récupérer l'ancienne leçon pour vérifier si on doit supprimer l'ancienne vidéo
+    // Récupérer l'ancienne leçon
     const oldLecon = await prisma.lecon.findUnique({
       where: { id: parseInt(id!) },
     });
 
-    // Gérer l'upload d'une nouvelle vidéo si présente
-    let newVideoUrl = fichierVideo;
-    if (req.file) {
-      // Uploader la nouvelle vidéo
-      const uploadResult = await MinioService.uploadVideo(req.file);
-      newVideoUrl = uploadResult.fileUrl;
+    if (!oldLecon) {
+      res.status(404).json({ error: 'Leçon non trouvée' });
+      return;
+    }
 
-      // Supprimer l'ancienne vidéo de MinIO si elle existe
-      if (oldLecon?.urlVideo) {
-        const oldFileName = oldLecon.urlVideo.split('/').pop();
-        if (oldFileName) {
-          try {
-            await MinioService.deleteFile(BUCKETS.VIDEOS, oldFileName);
-            console.log(`✅ Ancienne vidéo supprimée: ${oldFileName}`);
-          } catch (deleteError) {
-            console.warn(`⚠️ Impossible de supprimer l'ancienne vidéo: ${deleteError}`);
+    let fichierVideo = oldLecon?.urlVideo;
+    let fichierImage = oldLecon?.urlImage;
+    
+    // Gérer l'upload d'un nouveau fichier
+    const uploadedFile = (req as any).file;
+    if (uploadedFile) {
+      try {
+        if (format === 'VIDEO') {
+          // Store the new video path
+          fichierVideo = '/' + uploadedFile.path.replace(/\\/g, '/');
+          
+          // Supprimer l'ancienne vidéo
+          if (oldLecon?.urlVideo) {
+            const oldPath = path.join(process.cwd(), oldLecon.urlVideo);
+            if (fs.existsSync(oldPath)) {
+              fs.unlinkSync(oldPath);
+            }
           }
+          fichierImage = null;
+        } else if (format === 'IMAGE') {
+          // Store the new image path
+          fichierImage = '/' + uploadedFile.path.replace(/\\/g, '/');
+          
+          // Supprimer l'ancienne image
+          if (oldLecon?.urlImage) {
+            const oldPath = path.join(process.cwd(), oldLecon.urlImage);
+            if (fs.existsSync(oldPath)) {
+              fs.unlinkSync(oldPath);
+            }
+          }
+          fichierVideo = null;
         }
+      } catch (uploadError) {
+        console.error('Erreur sauvegarde fichier:', uploadError);
       }
+    }
+
+    const updateData: any = {
+      titre,
+      contenuTexte: format === 'TEXTE' ? contenuTexte : null,
+      format,
+    };
+    
+    if (fichierVideo !== undefined) {
+      updateData.urlVideo = fichierVideo;
+    }
+    if (fichierImage !== undefined) {
+      updateData.urlImage = fichierImage;
     }
 
     const lecon = await prisma.lecon.update({
       where: { id: parseInt(id!) },
-      data: {
-        titre,
-        contenuTexte,
-        urlVideo: newVideoUrl,
-      },
+      data: updateData,
     });
 
     res.status(200).json({
@@ -136,21 +178,23 @@ export const deleteLecon = async (req: Request, res: Response): Promise<void> =>
   try {
     const { id } = req.params;
     
-    // Récupérer la leçon pour supprimer le fichier associé
+    // Récupérer la leçon
     const lecon = await prisma.lecon.findUnique({
       where: { id: parseInt(id!) },
     });
 
-    // Supprimer le fichier vidéo de MinIO si il existe
+    // Supprimer les fichiers associés
     if (lecon?.urlVideo) {
-      const fileName = lecon.urlVideo.split('/').pop();
-      if (fileName) {
-        try {
-          await MinioService.deleteFile(BUCKETS.VIDEOS, fileName);
-          console.log(`✅ Vidéo supprimée de MinIO: ${fileName}`);
-        } catch (deleteError) {
-          console.warn(`⚠️ Impossible de supprimer la vidéo de MinIO: ${deleteError}`);
-        }
+      const filePath = path.join(process.cwd(), lecon.urlVideo);
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+      }
+    }
+    
+    if (lecon?.urlImage) {
+      const filePath = path.join(process.cwd(), lecon.urlImage);
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
       }
     }
 
@@ -220,39 +264,29 @@ export const createParagraphe = async (req: Request, res: Response): Promise<voi
   try {
     const { titre, contenu, idLecon } = req.body;
     
-    // Vérifier si un fichier image ou document est uploadé
     let fichierMedia = null;
-    if (req.file) {
-      // Déterminer le type de fichier et uploader vers le bon bucket
-      if (req.file.mimetype.startsWith('image/')) {
-        const uploadResult = await MinioService.uploadImage(req.file);
-        fichierMedia = uploadResult.fileUrl;
-      } else if (req.file.mimetype.startsWith('video/')) {
-        const uploadResult = await MinioService.uploadVideo(req.file);
-        fichierMedia = uploadResult.fileUrl;
-      } else if (req.file.mimetype.startsWith('application/')) {
-        const uploadResult = await MinioService.uploadDocument(req.file);
-        fichierMedia = uploadResult.fileUrl;
-      } else {
-        // Fallback: upload générique
-        const uploadResult = await MinioService.uploadFile(req.file, BUCKETS.DOCUMENTS);
-        fichierMedia = uploadResult.fileUrl;
-      }
+    
+    // Récupérer le fichier uploadé (ajouté par multer)
+    const uploadedFile = (req as any).file;
+    
+    if (uploadedFile) {
+      fichierMedia = '/' + uploadedFile.path.replace(/\\/g, '/');
+      console.log('Media saved at:', fichierMedia);
     }
 
     const paragraphe = await prisma.paragraphe.create({
       data: {
         titre,
-        texte:contenu,
+        texte: contenu,
         idLecon: parseInt(idLecon),
-        fichierMedia: fichierMedia!, // Ajouter le chemin/URL du média
+        fichierMedia: fichierMedia || '',
       },
     });
 
     res.status(201).json({
       success: true,
       data: paragraphe,
-      message: 'Paragraphe créé avec succès' + (req.file ? ' (avec média uploadé)' : ''),
+      message: 'Paragraphe créé avec succès' + (uploadedFile ? ' (avec média uploadé)' : ''),
     });
   } catch (error: any) {
     console.error(error);
@@ -263,45 +297,36 @@ export const createParagraphe = async (req: Request, res: Response): Promise<voi
 export const updateParagraphe = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const { titre, contenu, fichierMedia } = req.body;
+    const { titre, contenu } = req.body;
     
     // Récupérer l'ancien paragraphe
     const oldParagraphe = await prisma.paragraphe.findUnique({
       where: { id: parseInt(id!) },
     });
 
-    // Gérer l'upload d'un nouveau média si présent
-    let newMediaUrl = fichierMedia;
-    if (req.file) {
-      // Uploader le nouveau fichier
-      let bucketName = BUCKETS.DOCUMENTS;
-      if (req.file.mimetype.startsWith('image/')) {
-        bucketName = BUCKETS.IMAGES;
-      } else if (req.file.mimetype.startsWith('video/')) {
-        bucketName = BUCKETS.VIDEOS;
-      }
-      
-      const uploadResult = await MinioService.uploadFile(req.file, bucketName);
-      newMediaUrl = uploadResult.fileUrl;
+    if (!oldParagraphe) {
+      res.status(404).json({ error: 'Paragraphe non trouvé' });
+      return;
+    }
 
-      // Supprimer l'ancien fichier si il existe
-      if (oldParagraphe?.fichierMedia) {
-        const oldFileName = oldParagraphe.fichierMedia.split('/').pop();
-        if (oldFileName) {
-          try {
-            // Essayer de détecter le bucket de l'ancien fichier
-            const oldBucket = oldParagraphe.fichierMedia.includes('/images/') 
-              ? BUCKETS.IMAGES 
-              : oldParagraphe.fichierMedia.includes('/videos/') 
-                ? BUCKETS.VIDEOS 
-                : BUCKETS.DOCUMENTS;
-            
-            await MinioService.deleteFile(oldBucket, oldFileName);
-            console.log(`✅ Ancien média supprimé: ${oldFileName}`);
-          } catch (deleteError) {
-            console.warn(`⚠️ Impossible de supprimer l'ancien média: ${deleteError}`);
+    let fichierMedia = oldParagraphe?.fichierMedia;
+    
+    // Gérer l'upload d'un nouveau média
+    const uploadedFile = (req as any).file;
+    if (uploadedFile) {
+      try {
+        // Store the new media path
+        fichierMedia = '/' + uploadedFile.path.replace(/\\/g, '/');
+
+        // Supprimer l'ancien fichier
+        if (oldParagraphe?.fichierMedia) {
+          const oldPath = path.join(process.cwd(), oldParagraphe.fichierMedia);
+          if (fs.existsSync(oldPath)) {
+            fs.unlinkSync(oldPath);
           }
         }
+      } catch (uploadError) {
+        console.error('Erreur sauvegarde média:', uploadError);
       }
     }
 
@@ -309,8 +334,8 @@ export const updateParagraphe = async (req: Request, res: Response): Promise<voi
       where: { id: parseInt(id!) },
       data: {
         titre,
-        texte:contenu,
-        fichierMedia: newMediaUrl,
+        texte: contenu,
+        fichierMedia: fichierMedia || '',
       },
     });
 
@@ -329,28 +354,16 @@ export const deleteParagraphe = async (req: Request, res: Response): Promise<voi
   try {
     const { id } = req.params;
     
-    // Récupérer le paragraphe pour supprimer le fichier associé
+    // Récupérer le paragraphe
     const paragraphe = await prisma.paragraphe.findUnique({
       where: { id: parseInt(id!) },
     });
 
-    // Supprimer le fichier média de MinIO si il existe
+    // Supprimer le fichier média
     if (paragraphe?.fichierMedia) {
-      const fileName = paragraphe.fichierMedia.split('/').pop();
-      if (fileName) {
-        try {
-          // Détecter le bucket du fichier
-          const bucket = paragraphe.fichierMedia.includes('/images/') 
-            ? BUCKETS.IMAGES 
-            : paragraphe.fichierMedia.includes('/videos/') 
-              ? BUCKETS.VIDEOS 
-              : BUCKETS.DOCUMENTS;
-          
-          await MinioService.deleteFile(bucket, fileName);
-          console.log(`✅ Média supprimé de MinIO: ${fileName}`);
-        } catch (deleteError) {
-          console.warn(`⚠️ Impossible de supprimer le média de MinIO: ${deleteError}`);
-        }
+      const filePath = path.join(process.cwd(), paragraphe.fichierMedia);
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
       }
     }
 

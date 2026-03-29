@@ -201,3 +201,161 @@ export const sendEmailWithPdfAttachment = async (data: EmailWithAttachment) => {
     socketEvent: "email-status",
   });
 };
+
+// ─── Types ──────────────────────────────────────────────────
+interface AccountCreatedMailData {
+  to: string;
+  nom: string;
+  nomEntreprise: string;
+  emailConnexion: string;
+  passwordTemporaire: string;
+  reference: string;
+}
+ 
+interface DemandeRejeteeMailData {
+  to: string;
+  nom: string;
+  nomEntreprise: string;
+  motif: string;
+  reference: string;
+}
+ 
+// ─── Mail : compte approuvé ──────────────────────────────────
+export async function sendAccountCreatedMail(data: AccountCreatedMailData) {
+  const html = `
+    <!DOCTYPE html>
+    <html lang="fr">
+    <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+    <body style="margin:0;padding:0;background:#f4f6f9;font-family:Arial,sans-serif;">
+      <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f9;padding:40px 0;">
+        <tr><td align="center">
+          <table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.08);">
+            <!-- En-tête -->
+            <tr>
+              <td style="background:#1a56db;padding:32px 40px;text-align:center;">
+                <h1 style="color:#ffffff;margin:0;font-size:24px;letter-spacing:-0.5px;">Votre compte a été créé ✓</h1>
+              </td>
+            </tr>
+            <!-- Corps -->
+            <tr>
+              <td style="padding:40px;">
+                <p style="color:#374151;font-size:16px;margin:0 0 16px;">Bonjour <strong>${data.nom}</strong>,</p>
+                <p style="color:#374151;font-size:15px;line-height:1.6;margin:0 0 24px;">
+                  Nous avons le plaisir de vous informer que votre demande d'inscription a été <strong style="color:#059669;">approuvée</strong>.
+                  Votre espace de gestion pour <strong>${data.nomEntreprise}</strong> est désormais actif.
+                </p>
+ 
+                <!-- Bloc identifiants -->
+                <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:6px;margin-bottom:24px;">
+                  <tr><td style="padding:24px;">
+                    <p style="margin:0 0 12px;color:#0369a1;font-weight:bold;font-size:14px;text-transform:uppercase;letter-spacing:.5px;">Vos identifiants de connexion</p>
+                    <table cellpadding="6" cellspacing="0">
+                      <tr>
+                        <td style="color:#6b7280;font-size:14px;width:160px;">Email&nbsp;:</td>
+                        <td style="color:#111827;font-size:14px;font-weight:600;">${data.emailConnexion}</td>
+                      </tr>
+                      <tr>
+                        <td style="color:#6b7280;font-size:14px;">Mot de passe&nbsp;:</td>
+                        <td style="color:#111827;font-size:14px;font-weight:600;font-family:monospace;background:#e0f2fe;padding:2px 8px;border-radius:4px;">${data.passwordTemporaire}</td>
+                      </tr>
+                      <tr>
+                        <td style="color:#6b7280;font-size:14px;">Référence&nbsp;:</td>
+                        <td style="color:#6b7280;font-size:13px;">${data.reference}</td>
+                      </tr>
+                    </table>
+                  </td></tr>
+                </table>
+ 
+                <!-- Avertissement -->
+                <table width="100%" cellpadding="0" cellspacing="0" style="background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;margin-bottom:28px;">
+                  <tr><td style="padding:16px 20px;">
+                    <p style="margin:0;color:#92400e;font-size:14px;">
+                      ⚠️ <strong>Important :</strong> Ce mot de passe est temporaire. Veuillez le modifier dès votre première connexion.
+                    </p>
+                  </td></tr>
+                </table>
+ 
+                <p style="color:#6b7280;font-size:14px;margin:0;">
+                  Pour toute question, n'hésitez pas à contacter notre support.<br>
+                  Bonne utilisation de la plateforme !
+                </p>
+              </td>
+            </tr>
+            <!-- Pied -->
+            <tr>
+              <td style="background:#f9fafb;padding:20px 40px;border-top:1px solid #e5e7eb;text-align:center;">
+                <p style="margin:0;color:#9ca3af;font-size:12px;">© ${new Date().getFullYear()} — Tous droits réservés</p>
+              </td>
+            </tr>
+          </table>
+        </td></tr>
+      </table>
+    </body>
+    </html>
+  `;
+ 
+  await transporter.sendMail({
+    from: `"Plateforme RH" <${process.env.SMTP_USER}>`,
+    to: data.to,
+    subject: `✅ Votre compte ${data.nomEntreprise} a été activé`,
+    html,
+  });
+}
+ 
+// ─── Mail : demande rejetée ──────────────────────────────────
+export async function sendDemandeRejeteeMail(data: DemandeRejeteeMailData) {
+  const html = `
+    <!DOCTYPE html>
+    <html lang="fr">
+    <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+    <body style="margin:0;padding:0;background:#f4f6f9;font-family:Arial,sans-serif;">
+      <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f9;padding:40px 0;">
+        <tr><td align="center">
+          <table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.08);">
+            <tr>
+              <td style="background:#dc2626;padding:32px 40px;text-align:center;">
+                <h1 style="color:#ffffff;margin:0;font-size:24px;">Demande d'inscription</h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:40px;">
+                <p style="color:#374151;font-size:16px;margin:0 0 16px;">Bonjour <strong>${data.nom}</strong>,</p>
+                <p style="color:#374151;font-size:15px;line-height:1.6;margin:0 0 24px;">
+                  Nous avons examiné votre demande d'inscription pour <strong>${data.nomEntreprise}</strong>
+                  (réf. <code style="background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:13px;">${data.reference}</code>).
+                  Malheureusement, nous ne sommes pas en mesure de l'approuver pour le moment.
+                </p>
+ 
+                <table width="100%" cellpadding="0" cellspacing="0" style="background:#fef2f2;border:1px solid #fecaca;border-radius:6px;margin-bottom:28px;">
+                  <tr><td style="padding:20px 24px;">
+                    <p style="margin:0 0 8px;color:#b91c1c;font-weight:bold;font-size:14px;">Motif du rejet :</p>
+                    <p style="margin:0;color:#7f1d1d;font-size:14px;line-height:1.6;">${data.motif}</p>
+                  </td></tr>
+                </table>
+ 
+                <p style="color:#374151;font-size:15px;line-height:1.6;margin:0 0 16px;">
+                  Vous pouvez soumettre une nouvelle demande après avoir corrigé les points mentionnés ci-dessus.
+                  Notre équipe reste disponible pour vous accompagner.
+                </p>
+                <p style="color:#6b7280;font-size:14px;margin:0;">Cordialement,<br>L'équipe de support</p>
+              </td>
+            </tr>
+            <tr>
+              <td style="background:#f9fafb;padding:20px 40px;border-top:1px solid #e5e7eb;text-align:center;">
+                <p style="margin:0;color:#9ca3af;font-size:12px;">© ${new Date().getFullYear()} — Tous droits réservés</p>
+              </td>
+            </tr>
+          </table>
+        </td></tr>
+      </table>
+    </body>
+    </html>
+  `;
+ 
+  await transporter.sendMail({
+    from: `"Plateforme RH" <${process.env.SMTP_USER}>`,
+    to: data.to,
+    subject: `❌ Demande d'inscription — ${data.nomEntreprise}`,
+    html,
+  });
+}

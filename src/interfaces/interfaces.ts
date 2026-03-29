@@ -1,5 +1,6 @@
 import type { ResponseProduit } from "../controller/stock/produitsController.ts";
-import type { Commande, Entreprise, Facture, PayType, Produit } from "../generated/prisma/index.js";
+import type { Commande, Entreprise, Facture, PayType, Produit, Sexe, Situation, StatutDemande } from "../generated/prisma/index.js";
+
 
 export interface Utilisateur {
     id: Number,
@@ -191,4 +192,118 @@ export interface detailledClient {
         factures: Facture[],
         produit: Produit
     }[]
+}
+
+export interface CompanyData {
+  nom_entreprise: string;
+  email_entreprise: string;
+  activite: string;
+}
+
+export interface OwnerData {
+  nom: string;
+  email: string;
+  password: string;
+  sexe: 'HOMME' | 'FEMME';
+  situation: 'CELIBATAIRE' | 'MARIE' | 'DIVORCE' | 'VEUF';
+  dateEmbauche: Date;
+  enfants: number;
+  cin: string;
+  salaire: number; // Nouveau champ salaire
+  activationCnaps: boolean;
+  numCnaps?: string;
+  montantPersonnel?: number;
+  montantEntreprise?: number;
+  activationIRSA: boolean;
+  montantIrsa?: number;
+}
+
+export interface RegisterRequest {
+  company: CompanyData;
+  owner: OwnerData;
+  profession: {
+    posteGerant: string;
+    salaireGerant: number;
+  }
+}
+
+
+// ============================================================
+// interfaces/demandeCompte.interfaces.ts
+// ============================================================
+
+// ─── Payload soumis par le client (public) ───────────────────
+export interface DemandeComptePost {
+  // Entreprise
+  nomEntreprise: string;
+  emailEntreprise: string;
+  activite: string;
+
+  // Profession du gérant
+  posteGerant: string;
+  salaireGerant: number;
+
+  // Profil du gérant
+  nomGerant: string;
+  emailGerant: string;
+  sexe: 'HOMME' | 'FEMME';
+  situation: 'CELIBATAIRE' | 'MARIE' | 'DIVORCE' | 'VEUF';
+  dateEmbauche: Date;
+  enfants?: number;
+  cin: string;
+  mdp:string;
+
+  // CNAPS (optionnel)
+  activationCnaps?: boolean;
+  numCnaps?: string;
+  montantPersonnel?: number;
+  montantEntreprise?: number;
+
+  // IRSA (optionnel)
+  activationIRSA?: boolean;
+  montantIrsa?: number;
+}
+
+// ─── Réponse publique (sans données sensibles) ───────────────
+export interface DemandeCompteResponse {
+  id: number;
+  reference: string;
+  statut: StatutDemande;
+  createdAt: Date;
+  nomEntreprise: string;
+  emailEntreprise: string;
+  activite: string;
+  posteGerant: string;
+  salaireGerant: number;
+  nomGerant: string;
+  emailGerant: string;
+  sexe: Sexe;
+  situation: Situation;
+  dateEmbauche: Date;
+  enfants: number;
+  cin: string;
+  activationCnaps: boolean;
+  numCnaps?: string | null;
+  montantPersonnel?: number | null;
+  montantEntreprise?: number | null;
+  activationIRSA: boolean;
+  montantIrsa?: number | null;
+  motifRejet?: string | null;
+  traiteLe?: Date | null;
+}
+
+// ─── Payload back-office : changement de statut ─────────────
+export interface TraiterDemandePayload {
+  statut: 'EN_COURS' | 'APPROUVE' | 'REJETE';
+  motifRejet?: string;   // obligatoire si statut = REJETE
+  noteInterne?: string;
+  // Mot de passe temporaire généré par le back-office pour le nouveau compte
+  passwordTemporaire?: string;
+}
+
+// ─── Filtres de listing back-office ─────────────────────────
+export interface DemandeListQuery {
+  statut?: StatutDemande | undefined;
+  page?: number | undefined;
+  limit?: number | undefined;
 }

@@ -1,8 +1,63 @@
 import { Router, type Response, type Request } from "express";
-import { adminOnly, allAdmin, authAdmin, supAdmin, superAdmin } from "../../Middlewares/AuthMiddleware.ts";
+import { allAdmin, supAdmin } from "../../Middlewares/AuthMiddleware.ts";
 import OfferController from "../../controller/admin/OffreController.ts";
 
 const offerRouter = Router()
+
+/**
+ * @swagger
+ * components:
+ *   schemas:
+ *     Offre:
+ *       type: object
+ *       properties:
+ *         id:
+ *           type: integer
+ *           example: 1
+ *         duree:
+ *           type: string
+ *           enum: [MENSUELLE, ANNUELLE]
+ *           example: "MENSUELLE"
+ *         formule:
+ *           type: string
+ *           enum: [STANDART, ESSENTIEL, PREMIUM, ESSAI]
+ *           example: "PREMIUM"
+ *         montant:
+ *           type: integer
+ *           example: 29900
+ *         services:
+ *           type: string
+ *           example: "CRM, Facturation, Tableau de bord"
+ *         nombreUtilisateurs:
+ *           type: integer
+ *           example: 10
+ *     PostOffre:
+ *       type: object
+ *       required:
+ *         - duree
+ *         - montant
+ *         - formule
+ *         - services
+ *         - nombreUtilisateurs
+ *       properties:
+ *         duree:
+ *           type: string
+ *           enum: [MENSUELLE, ANNUELLE]
+ *           example: "MENSUELLE"
+ *         montant:
+ *           type: number
+ *           example: 29900
+ *         formule:
+ *           type: string
+ *           enum: [STANDART, ESSENTIEL, PREMIUM, ESSAI]
+ *           example: "PREMIUM"
+ *         services:
+ *           type: string
+ *           example: "CRM, Facturation, Tableau de bord"
+ *         nombreUtilisateurs:
+ *           type: integer
+ *           example: 10
+ */
 
 /**
  * @swagger
@@ -16,14 +71,19 @@ const offerRouter = Router()
  *       200:
  *         description: Liste d'offres
  *         content:
- *         application/json:
- *           schema:
- *               $ref: '#/components/schemas/Offre'
- *            
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/Offre'
  */
-offerRouter.get('/',allAdmin,async (req:Request, res: Response)=>{
-    const offers = await OfferController.list()
-    res.status(200).send(offers)
+offerRouter.get('/', allAdmin, async (req: Request, res: Response) => {
+    try {
+        const offers = await OfferController.list()
+        res.status(200).json(offers)
+    } catch (error) {
+        res.status(500).json({ success: false, message: error instanceof Error ? error.message : "Failed to list offers" })
+    }
 })
 
 /**
@@ -40,29 +100,35 @@ offerRouter.get('/',allAdmin,async (req:Request, res: Response)=>{
  *         required: true
  *         schema:
  *           type: integer
+ *         description: ID de l'offre
  *     responses:
  *       200:
- *         description: Offre 
+ *         description: Offre trouvée
  *         content:
- *         application/json:
- *           schema:
+ *           application/json:
+ *             schema:
  *               $ref: '#/components/schemas/Offre'
- *            
+ *       404:
+ *         description: Offre non trouvée
  */
-offerRouter.get('/:id',allAdmin,async (req:Request, res: Response)=>{
-    const {id} = req.params
-    if(!isNaN(parseInt(id!))){
-        const offers = await OfferController.listById(parseInt(id!))
-        res.status(200).send(offers)
-    }else{
-        res.status(401).send({success:false,message:"Offre introuvable."})
+offerRouter.get('/:id', allAdmin, async (req: Request, res: Response) => {
+    const { id } = req.params
+    if (!isNaN(parseInt(id!))) {
+        try {
+            const offer = await OfferController.listById(parseInt(id!))
+            res.status(200).json(offer)
+        } catch (error) {
+            const status = error instanceof Error && error.message.includes("not found") ? 404 : 500
+            res.status(status).json({ success: false, message: error instanceof Error ? error.message : "Failed to fetch offer" })
+        }
+    } else {
+        res.status(400).json({ success: false, message: "Invalid offer ID" })
     }
 })
 
-
 /**
  * @swagger
- * /admin/offre/:
+ * /admin/offre:
  *   post:
  *     summary: Ajouter une offre d'abonnement
  *     tags: [SMART BUSINESS Admin]
@@ -78,15 +144,20 @@ offerRouter.get('/:id',allAdmin,async (req:Request, res: Response)=>{
  *       201:
  *         description: Ajout d'offre réussi
  *         content:
- *         application/json:
- *           schema:
+ *           application/json:
+ *             schema:
  *               $ref: '#/components/schemas/Offre'
+ *       400:
+ *         description: Données invalides
  */
-offerRouter.post('/',supAdmin,async (req:Request, res: Response)=>{
-    const newoffer = await OfferController.add(req.body,req.currentUser!)
-    res.status(200).send(newoffer)
+offerRouter.post('/', supAdmin, async (req: Request, res: Response) => {
+    try {
+        const newOffer = await OfferController.add(req.body, req.currentUser!)
+        res.status(201).json(newOffer)
+    } catch (error) {
+        res.status(400).json({ success: false, message: error instanceof Error ? error.message : "Failed to create offer" })
+    }
 })
-
 
 /**
  * @swagger
@@ -102,6 +173,7 @@ offerRouter.post('/',supAdmin,async (req:Request, res: Response)=>{
  *         required: true
  *         schema:
  *           type: integer
+ *         description: ID de l'offre
  *     requestBody:
  *       required: true
  *       content:
@@ -109,23 +181,29 @@ offerRouter.post('/',supAdmin,async (req:Request, res: Response)=>{
  *           schema:
  *             $ref: '#/components/schemas/PostOffre'
  *     responses:
- *       201:
- *         description: Mise à jour OK
+ *       200:
+ *         description: Mise à jour réussie
  *         content:
- *         application/json:
- *           schema:
+ *           application/json:
+ *             schema:
  *               $ref: '#/components/schemas/Offre'
+ *       404:
+ *         description: Offre non trouvée
  */
-offerRouter.put('/:id',supAdmin,async (req:Request, res: Response)=>{
-    const {id} = req.params
-    if(!isNaN(parseInt(id!))){
-        const updatedOffer = await OfferController.update(parseInt(id!),req.body,req.currentUser!)
-        res.status(200).send(updatedOffer)
-    }else{
-        res.status(400).send({error:"id must be a number"})
+offerRouter.put('/:id', supAdmin, async (req: Request, res: Response) => {
+    const { id } = req.params
+    if (!isNaN(parseInt(id!))) {
+        try {
+            const updatedOffer = await OfferController.update(parseInt(id!), req.body, req.currentUser!)
+            res.status(200).json(updatedOffer)
+        } catch (error) {
+            const status = error instanceof Error && error.message.includes("not found") ? 404 : 400
+            res.status(status).json({ success: false, message: error instanceof Error ? error.message : "Failed to update offer" })
+        }
+    } else {
+        res.status(400).json({ success: false, message: "Invalid offer ID" })
     }
 })
-
 
 /**
  * @swagger
@@ -141,21 +219,34 @@ offerRouter.put('/:id',supAdmin,async (req:Request, res: Response)=>{
  *         required: true
  *         schema:
  *           type: integer
+ *         description: ID de l'offre
  *     responses:
- *       201:
+ *       200:
  *         description: Suppression réussie
  *         content:
- *         application/json:
- *           schema:
+ *           application/json:
+ *             schema:
  *               $ref: '#/components/schemas/Offre'
+ *       404:
+ *         description: Offre non trouvée
+ *       400:
+ *         description: Impossible de supprimer (abonnements actifs)
  */
-offerRouter.delete('/:id',supAdmin,async (req:Request, res: Response)=>{
-    const {id} = req.params
-    if(!isNaN(parseInt(id!))){
-        const deletedOffer = await OfferController.delete(parseInt(id!),req.currentUser!)
-        res.status(201).send(deletedOffer)
-    }else{
-        res.status(400).send({error:"id must be a number"})
+offerRouter.delete('/:id', supAdmin, async (req: Request, res: Response) => {
+    const { id } = req.params
+    if (!isNaN(parseInt(id!))) {
+        try {
+            const deletedOffer = await OfferController.delete(parseInt(id!), req.currentUser!)
+            res.status(200).json(deletedOffer)
+        } catch (error) {
+            const status = error instanceof Error 
+                ? error.message.includes("not found") ? 404 
+                : error.message.includes("Cannot delete") ? 400 : 500
+                : 500
+            res.status(status).json({ success: false, message: error instanceof Error ? error.message : "Failed to delete offer" })
+        }
+    } else {
+        res.status(400).json({ success: false, message: "Invalid offer ID" })
     }
 })
 

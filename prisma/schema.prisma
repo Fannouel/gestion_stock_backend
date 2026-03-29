@@ -14,6 +14,114 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ENUMS 
+
+enum StatutDemande {
+  EN_ATTENTE  // Soumise, pas encore examinée
+  EN_COURS    // En cours de vérification par le back-office
+  APPROUVE    // Compte créé, mail de confirmation envoyé
+  REJETE      // Demande refusée, mail de rejet envoyé
+}
+
+enum TransType {
+  RETRAIT
+  DEPOT
+}
+
+enum DureeAbonnement {
+  MENSUELLE
+  ANNUELLE
+}
+
+enum formuleOffre {
+  ESSAI
+  ESSENTIEL
+  STANDART
+  PREMIUM
+}
+
+enum Role {
+  SUPERADMIN
+  ADMIN
+  USER
+}
+
+enum Sexe {
+  HOMME
+  FEMME
+}
+
+enum Situation {
+  MARIE
+  CELIBATAIRE
+}
+
+enum TypeConge {
+  MALADIE
+  SIMPLE
+  FERIE
+}
+
+enum PayType {
+  CASH
+  CREDIT
+  CHECK
+}
+
+enum productType{
+  VENTE
+  MATIERE_PREMIERE
+}
+
+enum TransactionType {
+  ENTREE
+  SORTIE
+}
+enum DataType {
+  USER
+  PROFESSION
+  PRODUCT
+  TRANSACTION
+  COMMAND
+}
+
+enum FormatLecon {
+  TEXTE // Markdown ou HTML
+  VIDEO
+  IMAGE
+}
+
+enum StatutSuivi {
+  NON_COMMENCE
+  EN_COURS
+  TERMINE
+  CERTIFIE
+}
+
+enum SyncDataType {
+  USER
+  PROFESSION
+  PRODUCT
+  TRANSACTION
+  COMMAND
+  CLIENT
+  FACTURE
+  ACTIVITY
+  ARCHIVE
+}
+
+enum SyncAction {
+  ADD
+  UPDATE
+  DELETE
+}
+
+enum TypeReport {
+  FORMATION
+  SIGNALEMENT
+  ABONNEMENT
+}
+
 model CompanyMailer {
   id       Int    @id @default(autoincrement())
   email    String @unique
@@ -23,11 +131,6 @@ model CompanyMailer {
 
   @@index([email])
   @@map("companymailer")
-}
-
-enum TransType {
-  RETRAIT
-  DEPOT
 }
 
 model TransCompte {
@@ -79,17 +182,7 @@ model Entreprise {
   @@map("entreprises")
 }
 
-enum DureeAbonnement {
-  MENSUELLE
-  ANNUELLE
-}
 
-enum formuleOffre {
-  ESSAI
-  ESSENTIEL
-  STANDART
-  PREMIUM
-}
 
 model Offre {
   id                 Int             @id @default(autoincrement())
@@ -115,22 +208,6 @@ model Abonnement {
   entreprise Entreprise @relation(fields: [idEntreprise], references: [id])
 
   @@map("abonnement")
-}
-
-enum Role {
-  SUPERADMIN
-  ADMIN
-  USER
-}
-
-enum Sexe {
-  HOMME
-  FEMME
-}
-
-enum Situation {
-  MARIE
-  CELIBATAIRE
 }
 
 model Utilisateur {
@@ -174,12 +251,6 @@ model Irsa {
   @@map("irsa")
 }
 
-enum TypeConge {
-  MALADIE
-  SIMPLE
-  FERIE
-}
-
 model Conge {
   id        Int       @id @default(autoincrement())
   idUser    Int
@@ -205,17 +276,6 @@ model Client {
   commandes  Commande[]
 
   @@map("clients")
-}
-
-enum PayType {
-  CASH
-  CREDIT
-  CHECK
-}
-
-enum productType{
-  VENTE
-  MATIERE_PREMIERE
 }
 
 model Produit {
@@ -300,12 +360,6 @@ model Transaction {
   @@map("transactions")
 }
 
-// Enum pour le type de transaction
-enum TransactionType {
-  ENTREE
-  SORTIE
-}
-
 model Pointage {
   id       Int      @id @default(autoincrement())
   in       DateTime
@@ -344,14 +398,6 @@ model Activities {
   archives Archives[]
 
   @@map("activites")
-}
-
-enum DataType {
-  USER
-  PROFESSION
-  PRODUCT
-  TRANSACTION
-  COMMAND
 }
 
 model Archives {
@@ -407,18 +453,6 @@ model PasswordReset {
 // ====================
 // FORMATIONS EN LIGNE 
 // ====================
-enum FormatLecon {
-  TEXTE // Markdown ou HTML
-  VIDEO
-  IMAGE
-}
-
-enum StatutSuivi {
-  NON_COMMENCE
-  EN_COURS
-  TERMINE
-  CERTIFIE
-}
 
 // Une formation (peut être privée à une entreprise ou publique à toutes)
 model Formation {
@@ -495,24 +529,6 @@ model SuiviFormation {
 
   @@unique([idUtilisateur, idFormation])
   @@map("suivi_formations")
-}
-
-enum SyncDataType {
-  USER
-  PROFESSION
-  PRODUCT
-  TRANSACTION
-  COMMAND
-  CLIENT
-  FACTURE
-  ACTIVITY
-  ARCHIVE
-}
-
-enum SyncAction {
-  ADD
-  UPDATE
-  DELETE
 }
 
 model SyncTable {
@@ -592,12 +608,6 @@ model UserNotification {
   @@map("user_notifications")
 }
 
-enum TypeReport {
-  FORMATION
-  SIGNALEMENT
-  ABONNEMENT
-}
-
 model report {
   id           Int        @id @default(autoincrement())
   idEntreprise Int
@@ -608,4 +618,54 @@ model report {
   entreprise Entreprise @relation(fields: [idEntreprise], references: [id])
 
   @@map("report")
+}
+
+// ============================================================
+// DEMANDES DE CRÉATION DE COMPTE
+// ============================================================
+
+model DemandeCompte {
+  id        Int           @id @default(autoincrement())
+  reference String        @unique // ex: "DEM-20240615-4521"
+  statut    StatutDemande @default(EN_ATTENTE)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  // Traitement back-office
+  traiteLe    DateTime? // Date d'approbation ou de rejet
+  traiteParId Int?      // ID du SUPERADMIN ayant traité la demande
+  motifRejet  String?   // Renseigné uniquement si statut = REJETE
+  noteInterne String?   // Note interne visible uniquement en back-office
+
+  // Données entreprise
+  nomEntreprise   String
+  emailEntreprise String
+  activite        String
+
+  // Données profession du gérant
+  posteGerant   String // ex: "Directeur Général"
+  salaireGerant Int    // en Ariary
+
+  // Données profil du gérant (futur ADMIN)
+  nomGerant    String
+  emailGerant  String
+  sexe         Sexe
+  situation    Situation
+  dateEmbauche DateTime
+  enfants      Int      @default(0)
+  cin          String
+
+  // CNAPS (optionnel)
+  activationCnaps   Boolean @default(false)
+  numCnaps          String?
+  montantPersonnel  Float?
+  montantEntreprise Float?
+
+  // IRSA (optionnel)
+  activationIRSA Boolean @default(false)
+  montantIrsa    Float?
+
+  @@index([statut])
+  @@index([createdAt])
+  @@map("demande_compte")
 }

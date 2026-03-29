@@ -21,7 +21,7 @@ interface ResponseMailer{
 
 
 export default class EntrepriseController{
-    static async add(data:EntreprisePost,user:CurrentUser):Promise<ResponseEntreprise>{
+    static async add(data:EntreprisePost):Promise<ResponseEntreprise>{
         const {nom,email,activite,ref} = data
 
         const concerned = await prisma.entreprise.findUnique({where:{email}})
