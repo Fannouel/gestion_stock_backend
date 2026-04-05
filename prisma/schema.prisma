@@ -354,6 +354,15 @@ model Stock {
   transport  Int
   dateDepot  DateTime @default(now())
 
+  // ── Péremption ─────────────────────────────────────────────────────────────
+  // Calculé à la création : dateDepot + produit.dureePeremption (en jours)
+  // NULL si le produit n'est pas péremptible
+  datePeremption   DateTime? // @map("datePeremption")
+
+  // Drapeaux anti-spam : remis à false à chaque réapprovisionnement
+  alertePeremption Boolean @default(false) // notification "péremption proche" déjà envoyée
+  alerteAnciennete Boolean @default(false) // notification "10 jours sans mouvement" déjà envoyée
+
   entrepot Entrepot @relation(fields: [idEntrepot], references: [id])
   produit  Produit  @relation(fields: [idProduit], references: [id])
 
