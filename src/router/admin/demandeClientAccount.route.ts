@@ -5,17 +5,18 @@ import {
   traiterDemande,
 } from '../../controller/admin/ClientAdminAccountController.ts';
 import { validateTraiterDemande } from '../../Middlewares/ValidationMiddleware.ts';
-import type { DemandeListQuery, TraiterDemandePayload } from '../../interfaces/interfaces.ts';
+import type { CurrentAdmin, DemandeListQuery, TraiterDemandePayload } from '../../interfaces/interfaces.ts';
 import type { CurrentUser } from '../../interfaces/interfaces.ts';
 import type { StatutDemande } from '../../generated/prisma/index.js';
 
 // authMiddleware et superAdminMiddleware = vos middlewares existants
 import { authMiddleware, superAdmin } from '../../Middlewares/AuthMiddleware.ts';
+import { authAdminMiddleware } from '../../Middlewares/AuthAdminMiddleware.ts';
 
 const demandeBackofficeRouter = Router();
 
 // Toutes les routes sont protégées : token JWT + rôle SUPERADMIN
-demandeBackofficeRouter.use(authMiddleware, superAdmin);
+demandeBackofficeRouter.use(authAdminMiddleware);
 
 /**
  * @swagger
@@ -139,13 +140,13 @@ demandeBackofficeRouter.patch(
   validateTraiterDemande,
   async (req: Request, res: Response) => {
     try {
-      const currentUser = (req as any).user as CurrentUser;
+      const currentUser = req.currentAdmin;
       const payload = req.body as TraiterDemandePayload;
 
       const updated = await traiterDemande(
         Number(req.params.id),
         payload,
-        currentUser.userId
+        currentUser?.userId!
       );
 
       const messages: Record<string, string> = {

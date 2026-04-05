@@ -5,7 +5,7 @@ import jwt from "jsonwebtoken";
 import {PrismaClient}  from '../generated/prisma/index.js'
 
 const prisma = new PrismaClient();
-const JWT_SECRET = process.env.JWT_TOKEN || "7FUVHVMB!89VA642I0X3C";
+const JWT_SECRET = process.env.JWT_TOKEN!;
 
 // Type étendu pour Express Request
 declare global {

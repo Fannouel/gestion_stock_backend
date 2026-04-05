@@ -10,9 +10,9 @@ interface UserWithProfession extends User {
     nom: string;
     email: string;
     role: string;
+    salaire: number;
     profession: {
         poste: string;
-        salaire: number;
     }
 }
 
@@ -23,10 +23,10 @@ export const getAllUsers = async (user: CurrentUser): Promise<UserWithProfession
             nom: true,
             email: true,
             role: true,
+            salaire: true,
             profession: {
                 select: {
-                    poste: true,
-                    salaire: true
+                    poste: true
                 }
             },
             conges: true
@@ -34,6 +34,9 @@ export const getAllUsers = async (user: CurrentUser): Promise<UserWithProfession
         where: {
             profession: {
                 idEntreprise: user.idEntreprise
+            },
+            id: {
+                not: user.userId
             }
         },
         orderBy: { nom: 'asc' }
@@ -46,6 +49,7 @@ interface UserById {
     cnaps: Cnaps | null;
     numeroCnaps: string | null;
     profession: Profession;
+    salaire:number;
     activities: Activities[];
     cin: string;
     dateEmbauche: Date;
@@ -63,6 +67,7 @@ export const getUserById = async (id: number, user: CurrentUser): Promise<User> 
             cnaps: true,
             numeroCnaps: true,
             profession: true,
+            salaire: true,
             activities: true,
             cin: true,
             dateEmbauche: true,
@@ -90,6 +95,7 @@ export interface UserUpdatePayload {
     numeroCnaps?: string;
     dateEmbauche?: Date;
     mdp?: string;
+    salaire?:number;
 }
 
 /**
@@ -107,7 +113,10 @@ export const updateUser = async (
     });
 
     if (!existing || existing.profession.idEntreprise !== currentUser.idEntreprise) {
-        throw new Error("Utilisateur introuvable ou accès non autorisé.");
+        return {
+            successs: false,
+            message: "Utilisateur introuvable ou accès non autorisé."
+        }
     }
 
     // Si le poste change, vérifier que la nouvelle profession appartient à la même entreprise
@@ -116,40 +125,49 @@ export const updateUser = async (
             where: { id: data.idProfession }
         });
         if (!profession || profession.idEntreprise !== currentUser.idEntreprise) {
-            throw new Error("Profession introuvable ou non autorisée.");
+            return {
+                successs: false,
+                message: "Profession introuvable ou non autorisée."
+            }
         }
     }
 
     // Hacher le mot de passe si fourni
     const mdpHash = data.mdp ? await hash(data.mdp, 12) : undefined;
 
-    return await prisma.utilisateur.update({
+    const result = await prisma.utilisateur.update({
         where: { id },
         data: {
-            ...(data.nom         && { nom: data.nom }),
-            ...(data.email       && { email: data.email }),
-            ...(data.telephone   && { telephone: data.telephone }),
-            ...(data.cin         && { cin: data.cin }),
-            ...(data.sexe        && { sexe: data.sexe }),
-            ...(data.situation   && { situation: data.situation }),
+            ...(data.nom && { nom: data.nom }),
+            ...(data.email && { email: data.email }),
+            ...(data.telephone && { telephone: data.telephone }),
+            ...(data.cin && { cin: data.cin }),
+            ...(data.sexe && { sexe: data.sexe }),
+            ...(data.situation && { situation: data.situation }),
             ...(data.enfants !== undefined && { enfants: data.enfants }),
             ...(data.idProfession && { idProfession: data.idProfession }),
-            ...(data.role        && { role: data.role }),
+            ...(data.role && { role: data.role }),
             ...(data.boolcnaps !== undefined && { boolcnaps: data.boolcnaps }),
             ...(data.numeroCnaps && { numeroCnaps: data.numeroCnaps }),
             ...(data.dateEmbauche && { dateEmbauche: new Date(data.dateEmbauche) }),
-            ...(mdpHash          && { mdp: mdpHash }),
+            ...(mdpHash && { mdp: mdpHash }),
         },
         select: {
             id: true,
             nom: true,
             email: true,
             role: true,
+            salaire: true,
             profession: {
-                select: { poste: true, salaire: true }
+                select: { poste: true}
             }
         }
     });
+
+    return {
+        success: true,
+        data: result
+    }
 };
 
 // ─────────────────────────────────────────────

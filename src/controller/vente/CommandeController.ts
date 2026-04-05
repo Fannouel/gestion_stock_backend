@@ -74,7 +74,7 @@ export default class CommandeController {
             }
         }
 
-        const dateRef = Date.now().toString().substring(0, 6)
+        const dateRef = Date.now().toString().substring(5, 10)
         if (!reference) {
             reference = `COM${dateRef}C${clientCommand.id}P${idProduit}`
         }
@@ -106,7 +106,7 @@ export default class CommandeController {
          * @produit Produit concerné
          * @nouvelleQuantite Nouvelle quantité su produit
          */
-        const produit = await prisma.produit.findUnique({ where: { id: idProduit } })
+        const produit = await prisma.produit.findUnique({ where: { id: idProduit }, include:{Stock:true} })
 
         if (!produit) return {
             success: false,
@@ -146,7 +146,7 @@ export default class CommandeController {
                 quantite,
                 prixUnitaire: produit.prixVente,
                 produitId: produit.id,
-                transport: produit.transport
+                transport: produit.Stock[0] ? produit.Stock[0].quantite : 0
             },
                 user
             )

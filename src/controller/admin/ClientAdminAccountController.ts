@@ -38,6 +38,7 @@ export async function soumettreDemandeCompte(data: DemandeComptePost):Promise<{ 
         }
     }
 
+    console.log(data)
     const demande = await prisma.demandeCompte.create({
         data: {
             reference: generateReference(),
@@ -58,7 +59,7 @@ export async function soumettreDemandeCompte(data: DemandeComptePost):Promise<{ 
             montantPersonnel: Number(data.montantPersonnel) ?? null, 
             montantEntreprise: Number(data.montantEntreprise) ?? null,
             activationIRSA: data.activationIRSA ?? false,
-            montantIrsa: Number(data.montantIrsa) ?? null
+            montantIrsa: Number(data.montantIrsa) ?? null,
         },
     });
 
@@ -163,7 +164,6 @@ export async function traiterDemande(
             data: {
                 poste: demande.posteGerant,
                 idEntreprise: entreprise.data!.id,
-                salaire: demande.salaireGerant,
                 reference
             }
         })
@@ -184,7 +184,8 @@ export async function traiterDemande(
             montantEntreprise: demande.montantEntreprise!,
             irsabool: demande.activationIRSA,
             montantIrsa: demande.montantIrsa!,
-            role: "ADMIN"
+            role: "ADMIN",
+            salaire: demande.salaireGerant
         })
 
         // Envoi du mail de confirmation

@@ -5,8 +5,9 @@
 // Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
 
 generator client {
-  provider = "prisma-client-js"
-  output   = "../src/generated/prisma"
+  provider      = "prisma-client-js"
+  output        = "../src/generated/prisma"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "debian-openssl-3.0.x"]
 }
 
 datasource db {
@@ -17,10 +18,10 @@ datasource db {
 // ENUMS 
 
 enum StatutDemande {
-  EN_ATTENTE  // Soumise, pas encore examinée
-  EN_COURS    // En cours de vérification par le back-office
-  APPROUVE    // Compte créé, mail de confirmation envoyé
-  REJETE      // Demande refusée, mail de rejet envoyé
+  EN_ATTENTE // Soumise, pas encore examinée
+  EN_COURS // En cours de vérification par le back-office
+  APPROUVE // Compte créé, mail de confirmation envoyé
+  REJETE // Demande refusée, mail de rejet envoyé
 }
 
 enum TransType {
@@ -28,20 +29,28 @@ enum TransType {
   DEPOT
 }
 
+enum formuleOffre {
+  ESSAI
+  ESSENTIEL // = SIMPLE (5 users, sans PDF)
+  STANDART // gardé pour compatibilité
+  PREMIUM // 25 users, tout inclus
+  VIP // 50 users, graphiques exclusifs  ← NOUVEAU
+}
+
+// 2. Remplacer l'enum StatutAbonnement existant par (NOUVEAU) :
+enum StatutAbonnement {
+  ACTIF
+  EXPIRE
+  SUSPENDU
+  ESSAI
+}
+
 enum DureeAbonnement {
   MENSUELLE
   ANNUELLE
 }
 
-enum formuleOffre {
-  ESSAI
-  ESSENTIEL
-  STANDART
-  PREMIUM
-}
-
 enum Role {
-  SUPERADMIN
   ADMIN
   USER
 }
@@ -66,9 +75,11 @@ enum PayType {
   CASH
   CREDIT
   CHECK
+  MOBILE_MONEY
+  BANK
 }
 
-enum productType{
+enum productType {
   VENTE
   MATIERE_PREMIERE
 }
@@ -77,12 +88,15 @@ enum TransactionType {
   ENTREE
   SORTIE
 }
+
 enum DataType {
   USER
   PROFESSION
   PRODUCT
   TRANSACTION
   COMMAND
+  ENTREPOT
+  STOCK
 }
 
 enum FormatLecon {
@@ -120,6 +134,15 @@ enum TypeReport {
   FORMATION
   SIGNALEMENT
   ABONNEMENT
+}
+
+model Admin {
+  id    Int    @id @default(autoincrement())
+  nom   String
+  email String @unique
+  mdp   String
+
+  @@map("admin")
 }
 
 model CompanyMailer {
@@ -167,6 +190,9 @@ model Entreprise {
   activite String
   idCompte Int    @unique
 
+  abonnementActif Boolean @default(false)
+  essaiUtilise    Boolean @default(false)
+
   clients        Client[]
   professions    Profession[]
   produits       Produit[]
@@ -177,12 +203,11 @@ model Entreprise {
   Notification   Notification[]
   reports        report[]
   fournisseurs   Fournisseur[]
+  Entrepot       Entrepot[]
 
   @@index([email])
   @@map("entreprises")
 }
-
-
 
 model Offre {
   id                 Int             @id @default(autoincrement())
@@ -191,18 +216,23 @@ model Offre {
   montant            Int
   services           String
   nombreUtilisateurs Int
+  pdfEnabled         Boolean         @default(false)
+  vipGraphics        Boolean         @default(false)
   abonnements        Abonnement[]
 
   @@map("offre")
 }
 
 model Abonnement {
-  id           Int      @id @default(autoincrement())
-  reference    String   @unique
+  id           Int              @id @default(autoincrement())
+  reference    String           @unique
   idOffre      Int
   idEntreprise Int
   date         DateTime
   endDate      DateTime
+  statut       StatutAbonnement @default(ACTIF) // ← NOUVEAU
+  notified     Boolean          @default(false) // expiration notifiée ?  ← NOUVEAU
+  essaiUtilise Boolean          @default(false)
 
   offre      Offre      @relation(fields: [idOffre], references: [id])
   entreprise Entreprise @relation(fields: [idEntreprise], references: [id])
@@ -228,6 +258,7 @@ model Utilisateur {
   dateEmbauche DateTime
   irsabool     Boolean   @default(false)
   actif        Boolean   @default(true)
+  salaire      Float
 
   profession       Profession         @relation(fields: [idProfession], references: [id])
   pointages        Pointage[]
@@ -279,34 +310,64 @@ model Client {
 }
 
 model Produit {
-  id           Int      @id @default(autoincrement())
-  numero       String   @unique // ex: REF001
-  nom          String
-  prixAchat    Int      @default(0) // prix unitaire de référence (en centimes pour éviter les floats)
-  prixVente    Int      @default(0)
-  type         String // ex: "électronique", "alimentaire", etc.
-  quantite     Int      @default(0) // stock actuel
-  transport    Int      @default(0)
-  idEntreprise Int
-  paiement     PayType
-  timestamp    DateTime @default(now())
-  finalite     productType
+  id              Int         @id @default(autoincrement())
+  numero          String      @unique // ex: REF001
+  nom             String
+  prixAchat       Int         @default(0) // prix unitaire de référence (en centimes pour éviter les floats)
+  prixVente       Int         @default(0)
+  type            String // ex: "électronique", "alimentaire", etc.
+  quantite        Int         @default(0) // stock actuel
+  // transport    Int         @default(0)
+  idEntreprise    Int
+  paiement        PayType
+  timestamp       DateTime    @default(now())
+  finalite        productType
+  peremptible     Boolean     @default(false)
+  dureePeremption Int         @default(0)
 
   entreprise   Entreprise    @relation(fields: [idEntreprise], references: [id])
   transactions Transaction[]
   commandes    Commande[]
+  Stock        Stock[]
 
   @@map("produits")
 }
 
+model Entrepot {
+  id           Int        @id @default(autoincrement())
+  ville        String
+  zone         String
+  idEntreprise Int
+  Stock        Stock[]
+  entreprise   Entreprise @relation(fields: [idEntreprise], references: [id])
+
+  @@index([idEntreprise])
+  @@map("entrepot")
+}
+
+model Stock {
+  id         Int      @id @default(autoincrement())
+  reference  String   @unique
+  idProduit  Int
+  idEntrepot Int
+  quantite   Int
+  transport  Int
+  dateDepot  DateTime @default(now())
+
+  entrepot Entrepot @relation(fields: [idEntrepot], references: [id])
+  produit  Produit  @relation(fields: [idProduit], references: [id])
+
+  @@map("stock")
+}
+
 model Fournisseur {
-  id    Int   @id   @default(autoincrement())
-  nom   String
-  email String @unique
-  telephone String
-  nif   String
-  stat  String
-  entreprises   Entreprise[]
+  id          Int          @id @default(autoincrement())
+  nom         String
+  email       String       @unique
+  telephone   String
+  nif         String
+  stat        String
+  entreprises Entreprise[]
 
   @@map("fournisseur")
 }
@@ -375,7 +436,6 @@ model Pointage {
 model Profession {
   id           Int    @id @default(autoincrement())
   poste        String
-  salaire      Int
   idEntreprise Int
   reference    String @unique
 
@@ -491,20 +551,21 @@ model Lecon {
   urlVideo     String? // lien direct ou S3/MinIO (HLS, MP4, YouTube, Vimeo…)
   urlImage     String? // si format = IMAGE
 
-  formation   Formation    @relation(fields: [idFormation], references: [id])
-  paragraphes Paragraphe[]
+  formation       Formation        @relation(fields: [idFormation], references: [id])
+  paragraphes     Paragraphe[]
+  suiviFormations SuiviFormation[]
 
   @@unique([idFormation, ordre])
   @@map("lecons")
 }
 
 model Paragraphe {
-  id           Int    @id @default(autoincrement())
+  id           Int     @id @default(autoincrement())
   titre        String
-  texte        String @db.Text
-  fichierMedia String
+  texte        String  @db.Text
+  fichierMedia String?
   idLecon      Int
-  lecon        Lecon  @relation(fields: [idLecon], references: [id])
+  lecon        Lecon   @relation(fields: [idLecon], references: [id])
 
   @@map("paragraphe")
 }
@@ -518,14 +579,15 @@ model SuiviFormation {
   statut              StatutSuivi @default(NON_COMMENCE)
   progressionPourcent Int         @default(0) // 0 → 100
   tempsPasseSecondes  Int         @default(0)
-  derniereLecon       Int         @default(0) // ordre de la dernière leçon vue
+  derniereLeconId     Int?
   dateDebut           DateTime?
   dateCompletion      DateTime?
   certificatDelivre   Boolean     @default(false)
   lienCertificat      String?
 
-  utilisateur Utilisateur @relation(fields: [idUtilisateur], references: [id])
-  formation   Formation   @relation(fields: [idFormation], references: [id])
+  derniereLecon Lecon?      @relation(fields: [derniereLeconId], references: [id])
+  utilisateur   Utilisateur @relation(fields: [idUtilisateur], references: [id])
+  formation     Formation   @relation(fields: [idFormation], references: [id])
 
   @@unique([idUtilisateur, idFormation])
   @@map("suivi_formations")
@@ -633,9 +695,9 @@ model DemandeCompte {
 
   // Traitement back-office
   traiteLe    DateTime? // Date d'approbation ou de rejet
-  traiteParId Int?      // ID du SUPERADMIN ayant traité la demande
-  motifRejet  String?   // Renseigné uniquement si statut = REJETE
-  noteInterne String?   // Note interne visible uniquement en back-office
+  traiteParId Int? // ID du SUPERADMIN ayant traité la demande
+  motifRejet  String? // Renseigné uniquement si statut = REJETE
+  noteInterne String? // Note interne visible uniquement en back-office
 
   // Données entreprise
   nomEntreprise   String
@@ -644,7 +706,7 @@ model DemandeCompte {
 
   // Données profession du gérant
   posteGerant   String // ex: "Directeur Général"
-  salaireGerant Int    // en Ariary
+  salaireGerant Int // en Ariary
 
   // Données profil du gérant (futur ADMIN)
   nomGerant    String
@@ -652,7 +714,7 @@ model DemandeCompte {
   sexe         Sexe
   situation    Situation
   dateEmbauche DateTime
-  enfants      Int      @default(0)
+  enfants      Int       @default(0)
   cin          String
 
   // CNAPS (optionnel)

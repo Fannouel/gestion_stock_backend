@@ -54,7 +54,6 @@ const adminAccountRouter = Router();
  *         - situation
  *         - dateEmbauche
  *         - cin
- *         - salaire
  *       properties:
  *         nom:
  *           type: string
@@ -94,10 +93,6 @@ const adminAccountRouter = Router();
  *           type: string
  *           example: "10123456789"
  *           description: Numéro CIN
- *         salaire:
- *           type: number
- *           example: 500000
- *           description: Salaire mensuel en Ariary
  *         activationCnaps:
  *           type: boolean
  *           example: true

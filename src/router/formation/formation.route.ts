@@ -16,6 +16,7 @@ import {
   checkSubscription,
   updateProgress
 } from '../../controller/formation/FormationController.ts';
+import { authAdminMiddleware } from '../../Middlewares/AuthAdminMiddleware.ts';
 
 const FormationRouter = Router();
 
@@ -554,7 +555,7 @@ FormationRouter.put('/suivi/:idFormation', authMiddleware, updateProgress);
  *       500:
  *         description: Erreur serveur interne
  */
-FormationRouter.post('/', authAdmin, uploadImage.single('miniature'), createFormation);
+FormationRouter.post('/', authAdminMiddleware, uploadImage.single('miniature'), createFormation);
 
 /**
  * @swagger
@@ -625,7 +626,7 @@ FormationRouter.post('/', authAdmin, uploadImage.single('miniature'), createForm
  *       500:
  *         description: Erreur serveur interne
  */
-FormationRouter.put('/:id', authAdmin, uploadImage.single('miniature'), updateFormation);
+FormationRouter.put('/:id', authAdminMiddleware, uploadImage.single('miniature'), updateFormation);
 
 /**
  * @swagger
@@ -656,7 +657,7 @@ FormationRouter.put('/:id', authAdmin, uploadImage.single('miniature'), updateFo
  *       500:
  *         description: Erreur serveur interne
  */
-FormationRouter.delete('/:id', authAdmin, deleteFormation);
+FormationRouter.delete('/:id', authAdminMiddleware, deleteFormation);
 
 /**
  * @swagger

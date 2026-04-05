@@ -3,9 +3,11 @@ import { PrismaClient, type CompanyMailer, type Entreprise } from "../../generat
 import type { CurrentUser, EntreprisePost } from "../../interfaces/interfaces.ts";
 import { saveActivity } from "../../utils/History/HistorySaver.ts";
 import jwt from "jsonwebtoken";
+import { addDays } from "date-fns";
 
 const prisma:PrismaClient =  new PrismaClient()
 const {sign} = jwt
+const FREE_DAYS_DURATION = 30
 
 interface ResponseEntreprise{
     success: boolean,
@@ -23,6 +25,7 @@ interface ResponseMailer{
 export default class EntrepriseController{
     static async add(data:EntreprisePost):Promise<ResponseEntreprise>{
         const {nom,email,activite,ref} = data
+        const dateCreation = new Date()
 
         const concerned = await prisma.entreprise.findUnique({where:{email}})
 
@@ -36,7 +39,8 @@ export default class EntrepriseController{
                         email,
                         activite,
                         ref,
-                        idCompte: 0
+                        idCompte: 0,
+                        essaiUtilise: true
                     }
                 })
     
@@ -48,6 +52,33 @@ export default class EntrepriseController{
                 })
     
                 const updatedCompany = await prisma.entreprise.update({where:{id:entreprise.id},data:{idCompte:compte.id}})
+
+                let offreEssai = await prisma.offre.findFirst({where:{formule:"ESSAI"}})
+                if(!offreEssai){
+                    offreEssai = await prisma.offre.create({
+                        data:{
+                            duree: "MENSUELLE",
+                            formule: "ESSAI",
+                            montant: 0,
+                            services: "Essai des fonctionalités de base.",
+                            nombreUtilisateurs: 1,
+                            pdfEnabled: true,
+                            vipGraphics: false
+                        }
+                    })
+                }
+                const refAbonnement = `ESSAI_${Date.now().toString().substring(7,12)}`
+                const essaiAbonnement = await prisma.abonnement.create({
+                    data:{
+                        reference: refAbonnement,
+                        idOffre: offreEssai.id,
+                        date: dateCreation,
+                        endDate: addDays(dateCreation,FREE_DAYS_DURATION),
+                        idEntreprise: updatedCompany.id,
+                        statut: "ESSAI",
+                        essaiUtilise: true
+                    }
+                })
     
                 // await saveActivity({
                 //     idUser:user.userId,

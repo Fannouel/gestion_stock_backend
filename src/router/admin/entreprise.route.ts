@@ -2,6 +2,7 @@
 import { Router, type Request, type Response, type NextFunction } from "express";
 import EntrepriseController from "../../controller/admin/EntrepriseController.ts";
 import { supAdmin, authAdmin, superAdmin, allAdmin } from "../../Middlewares/AuthMiddleware.ts";
+import { authAdminMiddleware } from "../../Middlewares/AuthAdminMiddleware.ts";
 
 const EntrepriseRouter = Router();
 
@@ -133,7 +134,7 @@ const validateId = (req: Request, res: Response, next: NextFunction) => {
  *             schema:
  *               $ref: '#/components/schemas/ApiResponse'
  */
-EntrepriseRouter.post("/", async (req: Request, res: Response) => {
+EntrepriseRouter.post("/",authAdminMiddleware, async (req: Request, res: Response) => {
   try {
     const result = await EntrepriseController.add(req.body);
     res.status(result.success ? 201 : 400).json(result);
@@ -160,7 +161,7 @@ EntrepriseRouter.post("/", async (req: Request, res: Response) => {
  *               items:
  *                 $ref: '#/components/schemas/Entreprise'
  */
-EntrepriseRouter.get("/", supAdmin, async (req: Request, res: Response) => {
+EntrepriseRouter.get("/", authAdminMiddleware, async (req: Request, res: Response) => {
   try {
     const entreprises = await EntrepriseController.list();
     res.json(entreprises);
@@ -204,7 +205,7 @@ EntrepriseRouter.get("/", supAdmin, async (req: Request, res: Response) => {
  *             schema:
  *               $ref: '#/components/schemas/ApiResponse'
  */
-EntrepriseRouter.put("/:id", authAdmin, validateId, async (req: Request, res: Response) => {
+EntrepriseRouter.put("/:id", authAdminMiddleware, validateId, async (req: Request, res: Response) => {
   try {
     const result = await EntrepriseController.modify((req as any).entrepriseId, req.body, req.currentUser!);
     res.status(result.success ? 200 : 400).json(result);
@@ -242,7 +243,7 @@ EntrepriseRouter.put("/:id", authAdmin, validateId, async (req: Request, res: Re
  *             schema:
  *               $ref: '#/components/schemas/ApiResponse'
  */
-EntrepriseRouter.get("/:id", allAdmin, validateId, async (req: Request, res: Response) => {
+EntrepriseRouter.get("/:id", authAdminMiddleware, validateId, async (req: Request, res: Response) => {
   try {
     const {id} = req.params
     if(!Number(id)){
@@ -307,7 +308,7 @@ EntrepriseRouter.get("/:id", allAdmin, validateId, async (req: Request, res: Res
  *       400:
  *         description: Aucune entreprise associée à cet email
  */
-EntrepriseRouter.post("/mailer", authAdmin, async (req: Request, res: Response) => {
+EntrepriseRouter.post("/mailer", authAdminMiddleware, async (req: Request, res: Response) => {
   try {
     const result = await EntrepriseController.configMailer(req.body, req.currentUser!);
     res.status(result.success ? 201 : 400).json(result);

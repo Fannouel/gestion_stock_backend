@@ -2,11 +2,36 @@ import type { ResponseProduit } from "../controller/stock/produitsController.ts"
 import type { Commande, Entreprise, Facture, PayType, Produit, Sexe, Situation, StatutDemande } from "../generated/prisma/index.js";
 
 
-export interface Utilisateur {
+export interface Admin {
     id: Number,
     nom: String,
     email: String,
+    mdp: String
+}
+
+export interface ResponseAdmin{
+
+}
+
+export interface Utilisateur {
+    id: number,
+    nom: String,
+    email: String,
     role: string,
+    password: string,
+    idProfession: number,
+    sexe: "HOMME" | "FEMME",
+    situation: "CELIBATAIRE" | "MARIE",
+    dateEmbauche: Date,
+    enfants: number,
+    cin: string,
+    cnapsbool: true,
+    numCnaps: string,
+    montantPersonnel: number,
+    montantEntreprise: number,
+    irsabool: true,
+    montantIrsa: number, 
+    salaire: number,
     profession: {
         poste: string,
         entreprise: Entreprise
@@ -35,6 +60,13 @@ export type CurrentUser = {
     token: string
 };
 
+export type CurrentAdmin = {
+    userId: number;
+    email: string;
+    nom: string;
+    token: string
+};
+
 export interface EntreprisePost {
     nom: string,
     email: string,
@@ -50,7 +82,17 @@ export interface LoginResponse {
     success: boolean,
     data?: {
         token: string,
-        user: Utilisateur,
+        user: {
+            id: number,
+            nom: string,
+            email: string,
+            role: "ADMIN"|"USER",
+            profession: {
+                poste: string,
+                entreprise: Entreprise,
+                reference: string
+            }
+        },
         subscribed: boolean
     },
     message?: string
@@ -81,7 +123,6 @@ export interface DateInterval {
 
 export interface PostProfession {
     poste: string,
-    salaire: number,
     idEntreprise: number
 }
 
@@ -117,23 +158,30 @@ export interface ProduitCreateInput {
     transport?: number;
     vente?: number;
     idEntreprise: number,
-    method: "CASH" | "CREDIT",
+    method: "CASH" | "CREDIT"| "BANK" | "MOBILE_MONEY" | "CHECK",
     finalite: "MATIERE_PREMIERE" | "VENTE"
     nom_fournisseur: string,
     telephone_fournisseur: string,
     nif: string,
     stat: string,
     email_fournisseur: string,
+    ville_entrepot:string;
+    zone_entrepot:string;
 }
 
 export interface ProduitUpdateInput {
     nom: string;
     prix: number;
     type: string;
-    quantite?: number;
-    transport?: number;
     vente?: number;
-    idEntreprise: number
+    finalite: "MATIERE_PREMIERE" | "VENTE";
+    paiement: "CASH" | "CREDIT" | "BANK" | "MOBILE_MONEY" | "CHECK";
+}
+
+export interface PostEntrepot{
+    ville: string;
+    zone:string;
+    idEntreprise: number;
 }
 
 export interface OutPutProduit {
@@ -142,7 +190,14 @@ export interface OutPutProduit {
     prixAchat: number;
     prixVente: number;
     type: string;
-    quantite?: number;
+    // quantite?: number;
+}
+
+export interface PostStock{
+    idProduit:number;
+    idEntrepot:number;
+    quantite:number;
+    transport:number;
 }
 
 export interface TransactionCreateInput {
@@ -164,7 +219,7 @@ export interface NewCommande {
     valide: boolean,
     datePaiement: Date,
     idClient: number;
-    typePaiement: "CREDIT" | "CHECK" | "CASH",
+    typePaiement: "CREDIT" | "CHECK" | "CASH" | "MOBILE_MONEY",
     reference: string;
     client: {
         nom: string,
@@ -195,36 +250,36 @@ export interface detailledClient {
 }
 
 export interface CompanyData {
-  nom_entreprise: string;
-  email_entreprise: string;
-  activite: string;
+    nom_entreprise: string;
+    email_entreprise: string;
+    activite: string;
 }
 
 export interface OwnerData {
-  nom: string;
-  email: string;
-  password: string;
-  sexe: 'HOMME' | 'FEMME';
-  situation: 'CELIBATAIRE' | 'MARIE' | 'DIVORCE' | 'VEUF';
-  dateEmbauche: Date;
-  enfants: number;
-  cin: string;
-  salaire: number; // Nouveau champ salaire
-  activationCnaps: boolean;
-  numCnaps?: string;
-  montantPersonnel?: number;
-  montantEntreprise?: number;
-  activationIRSA: boolean;
-  montantIrsa?: number;
+    nom: string;
+    email: string;
+    password: string;
+    sexe: 'HOMME' | 'FEMME';
+    situation: 'CELIBATAIRE' | 'MARIE' | 'DIVORCE' | 'VEUF';
+    dateEmbauche: Date;
+    enfants: number;
+    cin: string;
+    salaire: number; // Nouveau champ salaire
+    activationCnaps: boolean;
+    numCnaps?: string;
+    montantPersonnel?: number;
+    montantEntreprise?: number;
+    activationIRSA: boolean;
+    montantIrsa?: number;
 }
 
 export interface RegisterRequest {
-  company: CompanyData;
-  owner: OwnerData;
-  profession: {
-    posteGerant: string;
-    salaireGerant: number;
-  }
+    company: CompanyData;
+    owner: OwnerData;
+    profession: {
+        posteGerant: string;
+        salaireGerant: number;
+    }
 }
 
 
@@ -234,76 +289,76 @@ export interface RegisterRequest {
 
 // ─── Payload soumis par le client (public) ───────────────────
 export interface DemandeComptePost {
-  // Entreprise
-  nomEntreprise: string;
-  emailEntreprise: string;
-  activite: string;
+    // Entreprise
+    nomEntreprise: string;
+    emailEntreprise: string;
+    activite: string;
 
-  // Profession du gérant
-  posteGerant: string;
-  salaireGerant: number;
+    // Profession du gérant
+    posteGerant: string;
+    salaireGerant: number;
 
-  // Profil du gérant
-  nomGerant: string;
-  emailGerant: string;
-  sexe: 'HOMME' | 'FEMME';
-  situation: 'CELIBATAIRE' | 'MARIE' | 'DIVORCE' | 'VEUF';
-  dateEmbauche: Date;
-  enfants?: number;
-  cin: string;
-  mdp:string;
+    // Profil du gérant
+    nomGerant: string;
+    emailGerant: string;
+    sexe: 'HOMME' | 'FEMME';
+    situation: 'CELIBATAIRE' | 'MARIE' | 'DIVORCE' | 'VEUF';
+    dateEmbauche: Date;
+    enfants?: number;
+    cin: string;
+    mdp: string;
 
-  // CNAPS (optionnel)
-  activationCnaps?: boolean;
-  numCnaps?: string;
-  montantPersonnel?: number;
-  montantEntreprise?: number;
+    // CNAPS (optionnel)
+    activationCnaps?: boolean;
+    numCnaps?: string;
+    montantPersonnel?: number;
+    montantEntreprise?: number;
 
-  // IRSA (optionnel)
-  activationIRSA?: boolean;
-  montantIrsa?: number;
+    // IRSA (optionnel)
+    activationIRSA?: boolean;
+    montantIrsa?: number;
 }
 
 // ─── Réponse publique (sans données sensibles) ───────────────
 export interface DemandeCompteResponse {
-  id: number;
-  reference: string;
-  statut: StatutDemande;
-  createdAt: Date;
-  nomEntreprise: string;
-  emailEntreprise: string;
-  activite: string;
-  posteGerant: string;
-  salaireGerant: number;
-  nomGerant: string;
-  emailGerant: string;
-  sexe: Sexe;
-  situation: Situation;
-  dateEmbauche: Date;
-  enfants: number;
-  cin: string;
-  activationCnaps: boolean;
-  numCnaps?: string | null;
-  montantPersonnel?: number | null;
-  montantEntreprise?: number | null;
-  activationIRSA: boolean;
-  montantIrsa?: number | null;
-  motifRejet?: string | null;
-  traiteLe?: Date | null;
+    id: number;
+    reference: string;
+    statut: StatutDemande;
+    createdAt: Date;
+    nomEntreprise: string;
+    emailEntreprise: string;
+    activite: string;
+    posteGerant: string;
+    salaireGerant: number;
+    nomGerant: string;
+    emailGerant: string;
+    sexe: Sexe;
+    situation: Situation;
+    dateEmbauche: Date;
+    enfants: number;
+    cin: string;
+    activationCnaps: boolean;
+    numCnaps?: string | null;
+    montantPersonnel?: number | null;
+    montantEntreprise?: number | null;
+    activationIRSA: boolean;
+    montantIrsa?: number | null;
+    motifRejet?: string | null;
+    traiteLe?: Date | null;
 }
 
 // ─── Payload back-office : changement de statut ─────────────
 export interface TraiterDemandePayload {
-  statut: 'EN_COURS' | 'APPROUVE' | 'REJETE';
-  motifRejet?: string;   // obligatoire si statut = REJETE
-  noteInterne?: string;
-  // Mot de passe temporaire généré par le back-office pour le nouveau compte
-  passwordTemporaire?: string;
+    statut: 'EN_COURS' | 'APPROUVE' | 'REJETE';
+    motifRejet?: string;   // obligatoire si statut = REJETE
+    noteInterne?: string;
+    // Mot de passe temporaire généré par le back-office pour le nouveau compte
+    passwordTemporaire?: string;
 }
 
 // ─── Filtres de listing back-office ─────────────────────────
 export interface DemandeListQuery {
-  statut?: StatutDemande | undefined;
-  page?: number | undefined;
-  limit?: number | undefined;
+    statut?: StatutDemande | undefined;
+    page?: number | undefined;
+    limit?: number | undefined;
 }

@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { allAdmin, authMiddleware } from "../Middlewares/AuthMiddleware.ts";
 import ReportController from "../controller/client/ReportController.ts";
+import { requireAbonnement } from "../Middlewares/AbonnementMiddleware.ts";
 
 const reportRouter = Router()
 
@@ -71,7 +72,7 @@ reportRouter.get('/',allAdmin,async(req:Request,res:Response)=>{
  *       500:
  *         description: Erreur serveur
  */
-reportRouter.post('/',authMiddleware, async (req: Request, res: Response) => {
+reportRouter.post('/',authMiddleware,requireAbonnement, async (req: Request, res: Response) => {
   try {
     const result = await ReportController.createReport(req.body, req.currentUser!);
     res.status(201).json(result);

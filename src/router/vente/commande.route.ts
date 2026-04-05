@@ -3,6 +3,7 @@ import { Router, type Request, type Response } from "express";
 import VenteController from "../../controller/vente/VenteController.ts";
 import CommandeController from "../../controller/vente/CommandeController.ts";
 import { authAdmin, authMiddleware } from "../../Middlewares/AuthMiddleware.ts";
+import { requireAbonnement } from "../../Middlewares/AbonnementMiddleware.ts";
 
 const commandeRouter = Router();
 
@@ -73,7 +74,7 @@ commandeRouter.get('/:id',authMiddleware, async (req: Request, res: Response) =>
  *       200:
  *         description: Commande créée
  */
-commandeRouter.post('/', authMiddleware, async (req: Request, res: Response) => {
+commandeRouter.post('/', authMiddleware,requireAbonnement, async (req: Request, res: Response) => {
   const commande = await CommandeController.create(req.body,req.currentUser!);
   res.status(200).json(commande);
 });
@@ -101,7 +102,7 @@ commandeRouter.post('/', authMiddleware, async (req: Request, res: Response) => 
  *       404:
  *         description: Commande non trouvée
  */
-commandeRouter.patch('/pay/:id', authMiddleware, async (req: Request, res: Response) => {
+commandeRouter.patch('/pay/:id', authMiddleware,requireAbonnement, async (req: Request, res: Response) => {
   const { id } = req.params;
 
   if (!id || isNaN(parseInt(id))) {
@@ -141,7 +142,7 @@ commandeRouter.patch('/pay/:id', authMiddleware, async (req: Request, res: Respo
  *       201:
  *         description: Mise à jour OK
  */
-commandeRouter.put('/:id', authMiddleware, async (req: Request, res: Response) => {
+commandeRouter.put('/:id', authMiddleware,requireAbonnement, async (req: Request, res: Response) => {
   const { id } = req.params;
   if (!isNaN(parseInt(id!))) {
     const commande = await CommandeController.update(parseInt(id!), req.body,req.currentUser!);
@@ -169,7 +170,7 @@ commandeRouter.put('/:id', authMiddleware, async (req: Request, res: Response) =
  *       201:
  *         description: Commande annulée
  */
-commandeRouter.delete('/:id', authAdmin,async (req: Request, res: Response) => {
+commandeRouter.delete('/:id', authAdmin,requireAbonnement, async (req: Request, res: Response) => {
   const { id } = req.params;
   if (!isNaN(parseInt(id!))) {
     const commande = await CommandeController.cancel(parseInt(id!),req.currentUser!);

@@ -2,16 +2,14 @@
 import express, { type Request, type Response, type NextFunction } from "express";
 import { ProduitController } from "../../controller/stock/produitsController.ts";
 import { authMiddleware, authAdmin } from "../../Middlewares/AuthMiddleware.ts";
+import { requireAbonnement } from "../../Middlewares/AbonnementMiddleware.ts";
 
 const ProduitRouter = express.Router();
 
-// Middleware de validation de l'ID
 const validateProductId = (req: Request, res: Response, next: NextFunction) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
-    return res
-      .status(400)
-      .json({ success: false, message: "L'ID du produit doit être un entier positif valide" });
+    return res.status(400).json({ success: false, message: "L'ID du produit doit être un entier positif valide" });
   }
   (req as any).productId = id;
   next();
@@ -48,7 +46,6 @@ const validateProductId = (req: Request, res: Response, next: NextFunction) => {
  *           example: 85000
  *         type:
  *           type: string
- *           enum: [alimentaire, boisson, hygiène, autre]
  *           example: "alimentaire"
  *         quantite:
  *           type: integer
@@ -56,57 +53,30 @@ const validateProductId = (req: Request, res: Response, next: NextFunction) => {
  *         idEntreprise:
  *           type: integer
  *           example: 1
- *       required:
- *         - id
- *         - nom
- *         - numero
- *         - prixAchat
- *         - type
- *         - quantite
- *         - idEntreprise
+ *       required: [id, nom, numero, prixAchat, type, quantite, idEntreprise]
  *
  *     ApiResponse:
  *       type: object
- *       required:
- *         - success
+ *       required: [success]
  *       properties:
  *         success:
  *           type: boolean
- *           description: Indique si l'opération a réussi
  *         data:
  *           $ref: '#/components/schemas/Produit'
- *           description: Présent uniquement si success = true
  *         message:
  *           type: string
  *           nullable: true
- *           description: Message d'erreur ou information complémentaire
- *       examples:
- *         success:
- *           summary: Opération réussie
- *           value:
- *             success: true
- *             data:
- *               id: 1
- *               nom: "Riz parfumé"
- *               numero: "RIZ-001"
- *               prixAchat: 75000
- *               prixVente: 85000
- *               type: "alimentaire"
- *               quantite: 100
- *               idEntreprise: 1
- *         error:
- *           summary: Échec de l'opération
- *           value:
- *             success: false
- *             message: "Solde insuffisant solde: 50000, Achat: 7500000"
  */
 
 /**
  * @swagger
  * /stock/produit/:
  *   post:
- *     summary: Créer un produit + entrée en stock (déduit du compte)
- *     description: Crée un produit et enregistre une transaction d'entrée. Déduit le montant total (prix × qty + transport) du solde entreprise.
+ *     summary: Créer un produit avec son stock initial
+ *     description: |
+ *       Crée un nouveau produit, upsert l'entrepôt (ville + zone),
+ *       crée la ligne Stock, puis enregistre une transaction ENTREE.
+ *       Déduit le montant total (prix × qty + transport) du solde si paiement CASH.
  *     tags: [Stock - Produits]
  *     security:
  *       - bearerAuth: []
@@ -116,12 +86,9 @@ const validateProductId = (req: Request, res: Response, next: NextFunction) => {
  *         application/json:
  *           schema:
  *             type: object
- *             required:
- *               - nom
- *               - numero
- *               - prix
- *               - type
- *               - idEntreprise
+ *             required: [nom, numero, prix, type, idEntreprise, method, finalite,
+ *                        nom_fournisseur, telephone_fournisseur, nif, stat,
+ *                        email_fournisseur, ville_entrepot, zone_entrepot]
  *             properties:
  *               nom:
  *                 type: string
@@ -139,18 +106,47 @@ const validateProductId = (req: Request, res: Response, next: NextFunction) => {
  *                 example: 85000
  *               transport:
  *                 type: number
- *                 description: Frais de transport par unité (optionnel, défaut 0)
+ *                 description: Frais de transport par unité (défaut 0)
  *                 example: 500
  *               type:
  *                 type: string
- *                 enum: [alimentaire, boisson, hygiène, autre]
+ *                 example: "alimentaire"
  *               quantite:
  *                 type: integer
- *                 description: Quantité entrée en stock (défaut 0)
+ *                 description: Quantité initiale en stock (défaut 0)
  *                 example: 100
  *               idEntreprise:
  *                 type: integer
  *                 example: 1
+ *               method:
+ *                 type: string
+ *                 enum: [CASH, CREDIT, BANK, MOBILE_MONEY, CHECK]
+ *                 example: "CASH"
+ *               finalite:
+ *                 type: string
+ *                 enum: [MATIERE_PREMIERE, VENTE]
+ *                 example: "VENTE"
+ *               nom_fournisseur:
+ *                 type: string
+ *                 example: "Société Rizière"
+ *               telephone_fournisseur:
+ *                 type: string
+ *                 example: "0340000000"
+ *               nif:
+ *                 type: string
+ *                 example: "1234567"
+ *               stat:
+ *                 type: string
+ *                 example: "12345"
+ *               email_fournisseur:
+ *                 type: string
+ *                 example: "contact@riziere.mg"
+ *               ville_entrepot:
+ *                 type: string
+ *                 example: "Antananarivo"
+ *               zone_entrepot:
+ *                 type: string
+ *                 example: "Zone industrielle"
  *     responses:
  *       201:
  *         description: Produit créé avec succès
@@ -159,16 +155,99 @@ const validateProductId = (req: Request, res: Response, next: NextFunction) => {
  *             schema:
  *               $ref: '#/components/schemas/ApiResponse'
  *       400:
- *         description: Erreur de validation ou solde insuffisant
+ *         description: Solde insuffisant ou numéro de produit déjà existant
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ApiResponse'
  */
-ProduitRouter.post("/", authMiddleware, async (req: Request, res: Response) => {
+ProduitRouter.post("/", authMiddleware, requireAbonnement, async (req: Request, res: Response) => {
   try {
     const result = await ProduitController.create(req.body, req.currentUser!);
     res.status(result.success ? 201 : 400).json(result);
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message || "Erreur serveur" });
+  }
+});
+
+/**
+ * @swagger
+ * /stock/produit/{id}/reapprovisionner:
+ *   post:
+ *     summary: Réapprovisionner un produit existant
+ *     description: |
+ *       Ajoute du stock à un produit déjà créé :
+ *       - Crée ou incrémente la ligne Stock dans l'entrepôt choisi
+ *       - Incrémente Produit.quantite
+ *       - Enregistre une transaction ENTREE
+ *       - Débite le compte si paiement CASH
+ *     tags: [Stock - Produits]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: ID du produit à réapprovisionner
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [idEntrepot, quantite, prixAchat, transport, method]
+ *             properties:
+ *               idEntrepot:
+ *                 type: integer
+ *                 description: ID de l'entrepôt de destination
+ *                 example: 2
+ *               quantite:
+ *                 type: integer
+ *                 minimum: 1
+ *                 description: Quantité à ajouter
+ *                 example: 50
+ *               prixAchat:
+ *                 type: number
+ *                 description: Prix d'achat unitaire lors de ce réapprovisionnement
+ *                 example: 76000
+ *               transport:
+ *                 type: number
+ *                 description: Frais de transport par unité
+ *                 example: 500
+ *               method:
+ *                 type: string
+ *                 enum: [CASH, CREDIT, BANK, MOBILE_MONEY, CHECK]
+ *                 example: "CASH"
+ *     responses:
+ *       200:
+ *         description: Réapprovisionnement effectué avec succès
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ApiResponse'
+ *       400:
+ *         description: Solde insuffisant ou produit introuvable
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ApiResponse'
+ *       404:
+ *         description: Produit non trouvé
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ApiResponse'
+ */
+ProduitRouter.post("/:id/reapprovisionner", authMiddleware, validateProductId, requireAbonnement, async (req: Request, res: Response) => {
+  try {
+    const result = await ProduitController.reapprovisionner(
+      (req as any).productId,
+      req.body,
+      req.currentUser!
+    );
+    res.status(result.success ? 200 : 400).json(result);
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message || "Erreur serveur" });
   }
@@ -184,7 +263,7 @@ ProduitRouter.post("/", authMiddleware, async (req: Request, res: Response) => {
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: Liste complète des produits
+ *         description: Liste complète des produits avec leurs stocks par entrepôt
  *         content:
  *           application/json:
  *             schema:
@@ -201,13 +280,13 @@ ProduitRouter.get("/", authMiddleware, async (req: Request, res: Response) => {
  * @swagger
  * /stock/produit/sales:
  *   get:
- *     summary: Lister tous les produits de l'entreprise
+ *     summary: Lister les produits destinés à la vente
  *     tags: [Stock - Produits]
  *     security:
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: Liste complète des produits
+ *         description: Liste des produits avec finalite = VENTE
  *         content:
  *           application/json:
  *             schema:
@@ -257,33 +336,19 @@ ProduitRouter.get("/alerts", authMiddleware, async (req: Request, res: Response)
  *         required: true
  *         schema:
  *           type: integer
- *         description: ID du produit
  *     responses:
  *       200:
- *         description: Produit trouvé
+ *         description: Produit trouvé avec ses transactions, commandes et stocks
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Produit'
  *       404:
  *         description: Produit non trouvé
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                   example: false
- *                 message:
- *                   type: string
- *                   example: "Produit non trouvé"
  */
 ProduitRouter.get("/:id", authMiddleware, validateProductId, async (req: Request, res: Response) => {
   const produit = await ProduitController.findById((req as any).productId);
-  if (!produit) {
-    return res.status(404).json({ success: false, message: "Produit non trouvé" });
-  }
+  if (!produit) return res.status(404).json({ success: false, message: "Produit non trouvé" });
   res.json(produit);
 });
 
@@ -291,7 +356,8 @@ ProduitRouter.get("/:id", authMiddleware, validateProductId, async (req: Request
  * @swagger
  * /stock/produit/{id}:
  *   patch:
- *     summary: Mettre à jour un produit (admin uniquement)
+ *     summary: Mettre à jour les informations d'un produit (admin uniquement)
+ *     description: Modifie uniquement les métadonnées du produit (nom, prix, type…). Ne touche pas au stock.
  *     tags: [Stock - Produits]
  *     security:
  *       - bearerAuth: []
@@ -309,15 +375,18 @@ ProduitRouter.get("/:id", authMiddleware, validateProductId, async (req: Request
  *             properties:
  *               nom:
  *                 type: string
- *               prixAchat:
+ *               prix:
  *                 type: number
- *               prixVente:
+ *               vente:
  *                 type: number
  *               type:
  *                 type: string
- *                 enum: [alimentaire, boisson, hygiène, autre]
- *               quantite:
- *                 type: integer
+ *               finalite:
+ *                 type: string
+ *                 enum: [MATIERE_PREMIERE, VENTE]
+ *               paiement:
+ *                 type: string
+ *                 enum: [CASH, CREDIT, BANK, MOBILE_MONEY, CHECK]
  *     responses:
  *       200:
  *         description: Produit mis à jour
@@ -326,13 +395,9 @@ ProduitRouter.get("/:id", authMiddleware, validateProductId, async (req: Request
  *             schema:
  *               $ref: '#/components/schemas/ApiResponse'
  *       400:
- *         description: Erreur de validation
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/ApiResponse'
+ *         description: Produit introuvable ou données invalides
  */
-ProduitRouter.patch("/:id", authAdmin, validateProductId, async (req: Request, res: Response) => {
+ProduitRouter.patch("/:id", authAdmin, validateProductId, requireAbonnement, async (req: Request, res: Response) => {
   try {
     const result = await ProduitController.update((req as any).productId, req.body, req.currentUser!);
     res.status(result.success ? 200 : 400).json(result);
@@ -369,12 +434,10 @@ ProduitRouter.patch("/:id", authAdmin, validateProductId, async (req: Request, r
  *     responses:
  *       201:
  *         description: Prix de vente mis à jour
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Produit'
+ *       400:
+ *         description: Prix invalide
  */
-ProduitRouter.post("/sp/:id", authAdmin, validateProductId, async (req: Request, res: Response) => {
+ProduitRouter.post("/sp/:id", authAdmin, validateProductId, requireAbonnement, async (req: Request, res: Response) => {
   const { prix } = req.body;
   if (typeof prix !== "number" || prix < 0) {
     return res.status(400).json({ success: false, message: "Le prix doit être un nombre positif" });
@@ -392,7 +455,10 @@ ProduitRouter.post("/sp/:id", authAdmin, validateProductId, async (req: Request,
  * /stock/produit/{id}:
  *   delete:
  *     summary: Supprimer un produit (admin uniquement)
- *     description: Impossible si le produit a des transactions associées
+ *     description: |
+ *       Impossible si le produit a des transactions de vente (SORTIE).
+ *       Supprime toutes les transactions ENTREE liées, inverse le stock,
+ *       et recrédite le compte.
  *     tags: [Stock - Produits]
  *     security:
  *       - bearerAuth: []
@@ -410,13 +476,9 @@ ProduitRouter.post("/sp/:id", authAdmin, validateProductId, async (req: Request,
  *             schema:
  *               $ref: '#/components/schemas/ApiResponse'
  *       400:
- *         description: Suppression impossible (transactions existantes)
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/ApiResponse'
+ *         description: Suppression impossible (ventes existantes)
  */
-ProduitRouter.delete("/:id", authAdmin, validateProductId, async (req: Request, res: Response) => {
+ProduitRouter.delete("/:id", authAdmin, validateProductId, requireAbonnement, async (req: Request, res: Response) => {
   try {
     const result = await ProduitController.delete((req as any).productId, req.currentUser!);
     res.status(result.success ? 200 : 400).json(result);

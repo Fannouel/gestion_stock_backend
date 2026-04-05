@@ -18,8 +18,70 @@ const CoursesRouter = Router();
 
 // --- Lecon Routes ---
 
+/**
+ * @swagger
+ * /formation/cours/lecons/formation/{idFormation}:
+ *   get:
+ *     summary: Récupère les leçons d'une formation spécifique
+ *     description: Retourne les formations publiques et privées appartenant à une entreprise donnée
+ *     tags: [Formations]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: idFormation
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Identifiant de l'entreprise
+ *         example: 5
+ *     responses:
+ *       200:
+ *         description: Liste des formations de l'entreprise
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/Formation'
+ *       401:
+ *         description: Non authentifié
+ *       500:
+ *         description: Erreur serveur interne
+ */
 CoursesRouter.get('/lecons/formation/:idFormation', authMiddleware, getAllLecons);
 
+/**
+ * @swagger
+ * /formation/cours/lecons/{id}:
+ *   get:
+ *     summary: Récupère les leçons d'une formation spécifique
+ *     description: Retourne les formations publiques et privées appartenant à une entreprise donnée
+ *     tags: [Formations]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Identifiant de l'entreprise
+ *         example: 5
+ *     responses:
+ *       200:
+ *         description: Liste des formations de l'entreprise
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/Formation'
+ *       401:
+ *         description: Non authentifié
+ *       500:
+ *         description: Erreur serveur interne
+ */
 CoursesRouter.get('/lecons/:id', authMiddleware, getLeconById);
 
 /**
@@ -113,9 +175,62 @@ CoursesRouter.put(
 CoursesRouter.delete('/lecons/:id', authAdmin, deleteLecon);
 
 // --- Paragraphe Routes ---
-
+/**
+ * @swagger
+ * /formation/cours/lecons/paragraphes/:
+ *   get:
+ *     summary: Récupère les paragraphes d'une formation spécifique
+ *     description: Retourne les formations publiques et privées appartenant à une entreprise donnée
+ *     tags: [Formations]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Liste des paragraphes de la leçon
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/Formation'
+ *       401:
+ *         description: Non authentifié
+ *       500:
+ *         description: Erreur serveur interne
+ */
 CoursesRouter.get('/paragraphes', authMiddleware, getAllParagraphes);
 
+/**
+ * @swagger
+ * /formation/cours/lecons/paragraphes/{id}:
+ *   get:
+ *     summary: Récupère les leçons d'une formation spécifique
+ *     description: Retourne les formations publiques et privées appartenant à une entreprise donnée
+ *     tags: [Formations]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Identifiant du paragraphe
+ *         example: 5
+ *     responses:
+ *       200:
+ *         description: Le paragraphe identifié
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/Formation'
+ *       401:
+ *         description: Non authentifié
+ *       500:
+ *         description: Erreur serveur interne
+ */
 CoursesRouter.get('/paragraphes/:id', authMiddleware, getParagrapheById);
 
 /**

@@ -1,5 +1,6 @@
 // src/utils/tasks/CronTasks.ts
-import { PrismaClient } from "../../generated/prisma/index.js";
+import { PrismaClient, StatutAbonnement } from "../../generated/prisma/index.js";
+import { invalidateSubscriptionCache } from "../../Middlewares/AbonnementMiddleware.ts";
 import { sendNotification } from "./NotificationGenerator.ts";
 import cron from 'node-cron';
 
@@ -98,8 +99,7 @@ export function markLateFacture() {
     try {
       const retards = await prisma.commande.findMany({
         where: { 
-          datePaiement: { lt: new Date() },
-          facture: { retard: false } // Éviter de traiter deux fois
+          datePaiement: { lt: new Date() }
         },
         select: {
           id: true,
@@ -111,7 +111,8 @@ export function markLateFacture() {
               nom: true,
               numero: true,
             }
-          }
+          },
+          factures:true
         },
         take: 500 // Limiter pour éviter les surcharges
       });
@@ -278,7 +279,6 @@ export function checkLowStockProducts() {
     await checkLowStockProductsTask();
   }, CRON_CONFIG);
 }
-
 /**
  * Tâche 6: Mise à jour des données CNAPS (1x par mois)
  */
@@ -300,6 +300,191 @@ export function checkLowStockProducts() {
 //   }, CRON_CONFIG);
 // }
 
+
+// ─── Tâche principale : vérification des abonnements ─────────────────────────
+async function checkSubscriptionExpiryTask() {
+  const startTime = Date.now();
+  const now = new Date();
+ 
+  // ── 1. Expirer les abonnements dépassés ─────────────────────────────────
+  try {
+    const expired = await prisma.abonnement.findMany({
+      where: {
+        statut: { in: [StatutAbonnement.ACTIF, StatutAbonnement.ESSAI] },
+        endDate: { lt: now },
+      },
+      select: {
+        id: true,
+        idEntreprise: true,
+        reference: true,
+        offre: { select: { formule: true } },
+      },
+    });
+ 
+    if (expired.length > 0) {
+      // Mettre à jour tous les abonnements expirés en une requête
+      await prisma.abonnement.updateMany({
+        where: { id: { in: expired.map((a) => a.id) } },
+        data: { statut: StatutAbonnement.EXPIRE },
+      });
+ 
+      // Pour chaque entreprise concernée, vérifier si elle a un abonnement actif de remplacement
+      const entreprisesIds = [...new Set(expired.map((a) => a.idEntreprise))];
+ 
+      for (const idEntreprise of entreprisesIds) {
+        // Chercher un abonnement encore actif pour cette entreprise
+        const abonnementSuivant = await prisma.abonnement.findFirst({
+          where: {
+            idEntreprise,
+            statut: StatutAbonnement.ACTIF,
+            endDate: { gte: now },
+          },
+        });
+ 
+        const estActif = !!abonnementSuivant;
+ 
+        // Mettre à jour le cache sur l'entreprise
+        await prisma.entreprise.update({
+          where: { id: idEntreprise },
+          data: { abonnementActif: estActif },
+        });
+ 
+        // Invalider le cache mémoire du middleware
+        invalidateSubscriptionCache(idEntreprise);
+ 
+        if (!estActif) {
+          // Notifier l'entreprise que son abonnement a expiré
+          const abonnementExpire = expired.find(
+            (a) => a.idEntreprise === idEntreprise
+          );
+
+          // Expirer l'essai
+          await prisma.entreprise.updateMany({
+            where:{
+              id:idEntreprise
+            },
+            data:{
+              essaiUtilise: false
+            }
+          })
+ 
+          sendNotification({
+            idEntreprise,
+            message: `Votre abonnement ${abonnementExpire?.offre.formule ?? ""} (réf. ${abonnementExpire?.reference}) a expiré. Les services d'écriture sont suspendus. Renouvelez votre abonnement pour rétablir l'accès complet.`,
+            typeNotif: "ALERT",
+            data: JSON.stringify({ reference: abonnementExpire?.reference }),
+            emitType: "PRIVATE",
+            icon: "alert",
+            socketEvent: "abonnement-expire",
+          });
+        }
+      }
+ 
+      console.log(
+        `✅ Abonnements expirés : ${expired.length} traité(s) en ${Date.now() - startTime}ms`
+      );
+    }
+  } catch (error: any) {
+    console.error("❌ Erreur expiration abonnements :", error.message);
+  }
+ 
+  // ── 2. Notifier les abonnements qui expirent dans 7 jours ──────────────
+  try {
+    const in7Days = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+ 
+    const expiringSoon = await prisma.abonnement.findMany({
+      where: {
+        statut: { in: [StatutAbonnement.ACTIF, StatutAbonnement.ESSAI] },
+        endDate: { gte: now, lte: in7Days },
+        notified: false, // pas encore notifié pour ce cycle
+      },
+      select: {
+        id: true,
+        idEntreprise: true,
+        reference: true,
+        endDate: true,
+        offre: { select: { formule: true, duree: true } },
+      },
+    });
+ 
+    if (expiringSoon.length > 0) {
+      for (const abonnement of expiringSoon) {
+        const joursRestants = Math.ceil(
+          (abonnement.endDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
+        );
+ 
+        await sendNotification({
+          idEntreprise: abonnement.idEntreprise,
+          message: `⚠️ Votre abonnement ${abonnement.offre.formule} expire dans ${joursRestants} jour${joursRestants > 1 ? "s" : ""} (réf. ${abonnement.reference}). Pensez à renouveler pour éviter toute interruption de service.`,
+          typeNotif: "WARNING",
+          data: JSON.stringify({
+            reference: abonnement.reference,
+            endDate: abonnement.endDate,
+            joursRestants,
+          }),
+          emitType: "PRIVATE",
+          icon: "clock",
+          socketEvent: "abonnement-expiration-proche",
+        });
+ 
+        // Marquer comme notifié pour ne pas re-spammer
+        await prisma.abonnement.update({
+          where: { id: abonnement.id },
+          data: { notified: true },
+        });
+      }
+ 
+      console.log(
+        `⏰ Expirations proches notifiées : ${expiringSoon.length} en ${Date.now() - startTime}ms`
+      );
+    }
+  } catch (error: any) {
+    console.error("❌ Erreur notification expiration proche :", error.message);
+  }
+ 
+  // ── 3. Notifier les abonnements qui expirent dans 1 jour (rappel urgent) ──
+  try {
+    const in1Day = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+ 
+    const expiring1Day = await prisma.abonnement.findMany({
+      where: {
+        statut: { in: [StatutAbonnement.ACTIF, StatutAbonnement.ESSAI] },
+        endDate: { gte: now, lte: in1Day },
+      },
+      select: {
+        id: true,
+        idEntreprise: true,
+        reference: true,
+        endDate: true,
+        offre: { select: { formule: true } },
+      },
+    });
+ 
+    for (const abonnement of expiring1Day) {
+      await sendNotification({
+        idEntreprise: abonnement.idEntreprise,
+        message: `🔴 URGENT — Votre abonnement ${abonnement.offre.formule} expire demain (réf. ${abonnement.reference}). Sans renouvellement, les services seront suspendus.`,
+        typeNotif: "ALERT",
+        data: JSON.stringify({ reference: abonnement.reference }),
+        emitType: "PRIVATE",
+        icon: "alert",
+        socketEvent: "abonnement-expiration-urgente",
+      });
+    }
+  } catch (error: any) {
+    console.error("❌ Erreur rappel urgent expirations :", error.message);
+  }
+}
+
+export function checkSubscriptionExpiry() {
+  cron.schedule("*/10 * * * *", async () => {
+    console.log(
+      `[${new Date().toISOString()}] 🔔 Vérification des abonnements...`
+    );
+    await checkSubscriptionExpiryTask();
+  }, CRON_CONFIG);
+}
+
 /**
  * Initialisation de toutes les tâches cron
  */
@@ -312,6 +497,7 @@ export function initializeAllCronJobs() {
     { name: "Late invoices", fn: markLateFacture },
     { name: "Expired products", fn: checkExpiredProducts },
     { name: "Low stock products", fn: checkLowStockProducts },
+    { name: "Subscription expiry", fn: checkSubscriptionExpiry },
     // { name: "CNAPS update", fn: updateCnapsData },
   ];
   

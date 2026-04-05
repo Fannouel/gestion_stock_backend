@@ -234,7 +234,7 @@ staffRouter.get('/present/', authAdmin, async (req: Request, res: Response) => {
  *       404:
  *         description: Utilisateur introuvable
  */
-staffRouter.put('/:id', authAdmin, async (req: Request, res: Response) => {
+staffRouter.put('/id/:id', authAdmin, async (req: Request, res: Response) => {
     const { id } = req.params
     if (isNaN(parseInt(id!))) {
         return res.status(400).send({ error: "Paramètre id de type number attendu." })

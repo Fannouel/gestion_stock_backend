@@ -2,16 +2,14 @@
 import express, { type Request, type Response, type NextFunction } from "express";
 import { TransactionController } from "../../controller/stock/transactionsController.ts";
 import { authMiddleware, adminOnly } from "../../Middlewares/AuthMiddleware.ts";
+import { requireAbonnement } from "../../Middlewares/AbonnementMiddleware.ts";
 
 const TransactionRouter = express.Router();
 
-// Middleware de validation d'ID
 const validateTransactionId = (req: Request, res: Response, next: NextFunction) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
-    return res
-      .status(400)
-      .json({ success: false, message: "L'ID de la transaction doit être un entier positif" });
+    return res.status(400).json({ success: false, message: "L'ID de la transaction doit être un entier positif" });
   }
   (req as any).transactionId = id;
   next();
@@ -21,7 +19,7 @@ const validateTransactionId = (req: Request, res: Response, next: NextFunction) 
  * @swagger
  * tags:
  *   - name: Stock - Mouvement
- *     description: Gestion des entrées et sorties de stock
+ *     description: Gestion des mouvements de stock (ventes / corrections)
  */
 
 /**
@@ -37,24 +35,25 @@ const validateTransactionId = (req: Request, res: Response, next: NextFunction) 
  *         type:
  *           type: string
  *           enum: [ENTREE, SORTIE]
- *           example: "ENTREE"
+ *           example: "SORTIE"
  *         quantite:
  *           type: integer
- *           example: 50
+ *           example: 10
  *         prixUnitaire:
  *           type: number
- *           example: 75000
+ *           example: 85000
  *         transport:
  *           type: number
- *           example: 25000
+ *           example: 0
  *         ref:
  *           type: string
- *           example: "E12345"
+ *           example: "S1714000000000"
  *         date:
  *           type: string
  *           format: date-time
  *         produitId:
  *           type: integer
+ *           example: 3
  *         produit:
  *           type: object
  *           properties:
@@ -67,75 +66,44 @@ const validateTransactionId = (req: Request, res: Response, next: NextFunction) 
  *
  *     TransactionPost:
  *       type: object
- *       required:
- *         - type
- *         - quantite
- *         - prixUnitaire
- *         - produitId
+ *       required: [type, quantite, prixUnitaire, produitId]
  *       properties:
  *         type:
  *           type: string
  *           enum: [ENTREE, SORTIE]
- *           description: Type de mouvement
+ *           description: |
+ *             SORTIE = vente (crédite le compte, réduit le stock via FIFO).
+ *             ENTREE = réapprovisionnement direct sans choix d'entrepôt —
+ *             préférer POST /stock/produit/{id}/reapprovisionner.
  *         quantite:
  *           type: integer
  *           minimum: 1
- *           description: Quantité déplacée
  *         prixUnitaire:
  *           type: number
  *           minimum: 0.01
- *           description: Prix unitaire au moment du mouvement
  *         produitId:
  *           type: integer
- *           description: ID du produit concerné
  *         transport:
  *           type: number
- *           description: Frais de transport (uniquement pour les entrées)
  *           default: 0
- *
- *     ApiResponse:
- *       type: object
- *       required: [success]
- *       properties:
- *         success:
- *           type: boolean
- *         data:
- *           oneOf:
- *             - $ref: '#/components/schemas/Transaction'
- *             - type: array
- *               items:
- *                 $ref: '#/components/schemas/Transaction'
- *           description: Présent si success = true
- *         message:
- *           type: string
- *           nullable: true
- *       examples:
- *         success:
- *           summary: Succès
- *           value:
- *             success: true
- *             data:
- *               id: 42
- *               type: "ENTREE"
- *               quantite: 100
- *               prixUnitaire: 75000
- *               ref: "E98765"
- *               produit: { nom: "Riz parfumé", numero: "RIZ-001", quantite: 300 }
- *         error:
- *           summary: Erreur
- *           value:
- *             success: false
- *             message: "Stock insuffisant. Disponible: 50, Demandé: 100"
+ *           description: Frais de transport unitaires (ENTREE uniquement)
  */
 
 /**
  * @swagger
  * /stock/mouvement/:
  *   post:
- *     summary: Enregistrer un mouvement de stock (entrée ou sortie)
+ *     summary: Enregistrer un mouvement de stock
  *     description: |
- *       - ENTREE : déduit du solde entreprise, augmente le stock
- *       - SORTIE : crédite le solde, diminue le stock (met à jour prixVente du produit)
+ *       **SORTIE (vente)** — flux principal :
+ *         - Vérifie que le stock est suffisant
+ *         - Réduit le Stock via FIFO (lignes triées par dateDepot)
+ *         - Décrémente Produit.quantite
+ *         - Crédite le compte entreprise
+ *
+ *       **ENTREE** — réapprovisionnement rapide sans choix d'entrepôt.
+ *       Pour choisir l'entrepôt de destination, utiliser
+ *       `POST /stock/produit/{id}/reapprovisionner`.
  *     tags: [Stock - Mouvement]
  *     security:
  *       - bearerAuth: []
@@ -145,21 +113,50 @@ const validateTransactionId = (req: Request, res: Response, next: NextFunction) 
  *         application/json:
  *           schema:
  *             $ref: '#/components/schemas/TransactionPost'
+ *           examples:
+ *             vente:
+ *               summary: Vente de 10 unités
+ *               value:
+ *                 type: "SORTIE"
+ *                 quantite: 10
+ *                 prixUnitaire: 85000
+ *                 produitId: 3
+ *             reapproEntree:
+ *               summary: Réapprovisionnement rapide (sans entrepôt)
+ *               value:
+ *                 type: "ENTREE"
+ *                 quantite: 50
+ *                 prixUnitaire: 75000
+ *                 produitId: 3
+ *                 transport: 500
  *     responses:
  *       201:
  *         description: Mouvement enregistré avec succès
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/ApiResponse'
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   $ref: '#/components/schemas/Transaction'
  *       400:
- *         description: Erreur (quantité invalide, stock/solde insuffisant, etc.)
+ *         description: Quantité ou prix invalide, stock ou solde insuffisant
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/ApiResponse'
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: "Stock insuffisant — disponible : 5, demandé : 10"
  */
-TransactionRouter.post("/", authMiddleware, async (req: Request, res: Response) => {
+TransactionRouter.post("/", authMiddleware, requireAbonnement, async (req: Request, res: Response) => {
   try {
     const result = await TransactionController.create(req.body, req.currentUser!);
     res.status(result.success ? 201 : 400).json(result);
@@ -172,13 +169,13 @@ TransactionRouter.post("/", authMiddleware, async (req: Request, res: Response) 
  * @swagger
  * /stock/mouvement/:
  *   get:
- *     summary: Lister tous les mouvements de stock de l'entreprise
+ *     summary: Lister tous les mouvements de l'entreprise
  *     tags: [Stock - Mouvement]
  *     security:
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: Liste des transactions
+ *         description: Liste triée par date décroissante
  *         content:
  *           application/json:
  *             schema:
@@ -213,17 +210,11 @@ TransactionRouter.get("/", authMiddleware, async (req: Request, res: Response) =
  *             schema:
  *               $ref: '#/components/schemas/Transaction'
  *       404:
- *         description: Transaction non trouvée
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/ApiResponse'
+ *         description: Transaction introuvable
  */
 TransactionRouter.get("/:id", authMiddleware, validateTransactionId, async (req: Request, res: Response) => {
   const result = await TransactionController.findById((req as any).transactionId);
-  if (!result.success) {
-    return res.status(404).json(result);
-  }
+  if (!result.success) return res.status(404).json(result);
   res.json(result.data);
 });
 
@@ -231,8 +222,8 @@ TransactionRouter.get("/:id", authMiddleware, validateTransactionId, async (req:
  * @swagger
  * /stock/mouvement/{id}:
  *   patch:
- *     summary: Modifier une transaction (quantité et/ou prix unitaire)
- *     description: Recalcule automatiquement le solde entreprise
+ *     summary: Corriger une transaction (quantité et/ou prix unitaire)
+ *     description: Recalcule automatiquement le solde entreprise après la correction.
  *     tags: [Stock - Mouvement]
  *     security:
  *       - bearerAuth: []
@@ -256,15 +247,20 @@ TransactionRouter.get("/:id", authMiddleware, validateTransactionId, async (req:
  *                 minimum: 0.01
  *     responses:
  *       200:
- *         description: Transaction mise à jour
+ *         description: Transaction corrigée
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/ApiResponse'
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   $ref: '#/components/schemas/Transaction'
  *       400:
- *         description: Données invalides ou aucune modification
+ *         description: Aucune donnée ou transaction introuvable
  */
-TransactionRouter.patch("/:id", authMiddleware, validateTransactionId, async (req: Request, res: Response) => {
+TransactionRouter.patch("/:id", authMiddleware, validateTransactionId, requireAbonnement, async (req: Request, res: Response) => {
   try {
     const result = await TransactionController.update((req as any).transactionId, req.body, req.currentUser!);
     res.status(result.success ? 200 : 400).json(result);
@@ -277,12 +273,13 @@ TransactionRouter.patch("/:id", authMiddleware, validateTransactionId, async (re
  * @swagger
  * /stock/mouvement/{id}:
  *   delete:
- *     summary: Supprimer une transaction (inversion du mouvement)
+ *     summary: Annuler une transaction (inversion complète du mouvement)
  *     description: |
- *       Annule le mouvement :
- *       - ENTREE → retire du stock, recrédite le compte
- *       - SORTIE → remet en stock, débit du compte
- *       Impossible si le stock deviendrait négatif.
+ *       Inverse le mouvement de stock et le solde :
+ *       - **ENTREE annulée** → retire la quantité du Stock (FIFO), décrémente Produit.quantite, recrédite le compte
+ *       - **SORTIE annulée** → remet la quantité dans le Stock (dernière ligne), incrémente Produit.quantite, débite le compte
+ *
+ *       Impossible si le stock deviendrait négatif après annulation.
  *     tags: [Stock - Mouvement]
  *     security:
  *       - bearerAuth: []
@@ -294,19 +291,37 @@ TransactionRouter.patch("/:id", authMiddleware, validateTransactionId, async (re
  *           type: integer
  *     responses:
  *       200:
- *         description: Transaction supprimée (mouvement inversé)
+ *         description: Transaction annulée, mouvement inversé
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/ApiResponse'
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   $ref: '#/components/schemas/Transaction'
  *       400:
- *         description: Suppression impossible (stock négatif, etc.)
+ *         description: Annulation impossible (stock deviendrait négatif)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: false
+ *                 message:
+ *                   type: string
+ *                   example: "Suppression impossible : le stock deviendrait négatif."
  */
 TransactionRouter.delete(
   "/:id",
   authMiddleware,
   adminOnly,
   validateTransactionId,
+  requireAbonnement,
   async (req: Request, res: Response) => {
     try {
       const result = await TransactionController.delete((req as any).transactionId, req.currentUser!);

@@ -13,6 +13,7 @@ const options = {
     },
     servers: [
       { url: 'http://localhost:3000/', description: 'Serveur dev' },
+      { url: 'http://localhost:5000/', description: 'Serveur prod' },
     ],
     components: {
       securitySchemes: {
@@ -22,23 +23,26 @@ const options = {
           bearerFormat: 'JWT',
         },
       },
-      schemas:{
-        Entreprise:{
+      schemas: {
+        Entreprise: {
           type: 'object',
-          properties:{
-            id: {type:'integer'},
+          properties: {
+            id: { type: 'integer' },
             nom: { type: 'string' },
             email: { type: 'string' },
-            activite:{type:'string'},
+            activite: { type: 'string' },
             ref: { type: 'string' },
+            idCompte: { type: 'integer' },
+            abonnementActif: { type: 'Boolean' },
+            essaiUtilise: { type: 'Boolean' }
           }
         },
-        PostEntreprise:{
+        PostEntreprise: {
           type: 'object',
-          properties:{
+          properties: {
             nom: { type: 'string' },
             email: { type: 'string' },
-            activite:{type:'string'},
+            activite: { type: 'string' },
             ref: { type: 'string' },
           }
         },
@@ -48,8 +52,13 @@ const options = {
             id: { type: 'integer' },
             nom: { type: 'string' },
             email: { type: 'string' },
-            mdp: {type: 'string'},
-            idProfession : { type: 'integer'}
+            mdp: { type: 'string' },
+            matricule: { type: 'string' },
+            cin: { type: 'string' },
+            sexe: { type: 'string' , enum: ['HOMME', 'FEMME'] },
+            situation: { type: 'string' , enum: ['MARIE', 'CELIBATAIRE'] },
+            salaire: { type: 'integer' },
+            idProfession: { type: 'integer' }
           }
         },
         UserPost: {
@@ -59,8 +68,26 @@ const options = {
             nom: { type: 'string' },
             email: { type: 'string' },
             role: { type: 'string' },
-            idProfession: {type: 'integer'},
-            mdp: {type: 'string'}
+            idProfession: { type: 'integer' },
+            mdp: { type: 'string' }
+          }
+        },
+        Admin: {
+          type: 'object',
+          properties: {
+            id: { type: 'integer' },
+            nom: { type: 'string' },
+            email: { type: 'string' },
+            mdp: { type: 'string' }
+          }
+        },
+        AdminPost: {
+          type: 'object',
+          required: ['nom', 'email'],
+          properties: {
+            nom: { type: 'string' },
+            email: { type: 'string' },
+            mdp: { type: 'string' }
           }
         },
         Profession: {
@@ -68,17 +95,16 @@ const options = {
           properties: {
             id: { type: 'integer' },
             poste: { type: 'string' },
-            salaire: { type: 'integer' },
-            idEntreprise: {type: 'integer'}
+            idEntreprise: { type: 'integer' },
+            reference : {type: 'string'}
           }
         },
         ProfessionPost: {
           type: 'object',
-          required: ['poste', 'salaire','idEntreprise'],
+          required: ['poste', 'salaire', 'idEntreprise'],
           properties: {
             poste: { type: 'string' },
-            salaire: { type: 'integer' },
-            idEntreprise: {type: 'integer'}
+            idEntreprise: { type: 'integer' }
           }
         },
         Vente: {
@@ -86,9 +112,9 @@ const options = {
           properties: {
             produitId: { type: 'integer' },
             quantite: { type: 'integer' },
-            ref:{type:'string'},
+            ref: { type: 'string' },
             type: { type: 'string', enum: ['sortie'] },
-            prixUnitaire:{type:'integer'}
+            prixUnitaire: { type: 'integer' }
           }
         },
         TransactionPost: {
@@ -98,89 +124,89 @@ const options = {
             produitId: { type: 'integer' },
             quantite: { type: 'integer' },
             type: { type: 'string', enum: ['entrée', 'sortie'] },
-            prixUnitaire:{type:'integer'}
+            prixUnitaire: { type: 'integer' }
           }
         },
         CommandePost: {
           type: 'object',
-          required: ['idProduit','quantite',"client","datePaiement"],
+          required: ['idProduit', 'quantite', "client", "datePaiement"],
           properties: {
-            idProduit:{type:"number"},
-            quantite:{type:"number"},
-            client: { 
+            idProduit: { type: "number" },
+            quantite: { type: "number" },
+            client: {
               type: 'object',
               required: ['email'],
-              properties:{
-                nom:{type:"string"},
-                email:{type:"string"},
-                telephone:{type:"string"}
+              properties: {
+                nom: { type: "string" },
+                email: { type: "string" },
+                telephone: { type: "string" }
               }
             },
-            datePaiement:{type:"string"}
+            datePaiement: { type: "string" }
           }
         },
-        Authentications:{
+        Authentications: {
           type: 'object',
-          properties:{
-            id:{type:'number'},
-            idUser:{type:'number'},
-            ipAdress:{type:'string'},
-            userAgent:{type:'String'},
-            loginAt:{type:'Date'},
-            logoutAt:{type:'Date'},
-            token:{type:'string'},
-            success:{type:'Boolean'}
+          properties: {
+            id: { type: 'number' },
+            idUser: { type: 'number' },
+            ipAdress: { type: 'string' },
+            userAgent: { type: 'String' },
+            loginAt: { type: 'Date' },
+            logoutAt: { type: 'Date' },
+            token: { type: 'string' },
+            success: { type: 'Boolean' }
           }
         },
-        PostOffre:{
-          type:'object',
-          required:['duree','montant','services'],
-          properties:{
-            duree:{type: 'string',enum:['MENSUELLE',"ANNUELLE"]},
-            montant:{type:"number"},
-            services:{type:"string"},
-            formule:{type:'string',enum:['ESSAI','STANDART','ESSENTIEL','PREMIUM']},
-            nombreUtilisateurs:{type:'number'}
+        PostOffre: {
+          type: 'object',
+          required: ['duree', 'montant', 'services'],
+          properties: {
+            duree: { type: 'string', enum: ['MENSUELLE', "ANNUELLE"] },
+            montant: { type: "number" },
+            services: { type: "string" },
+            formule: { type: 'string', enum: ['ESSAI', 'STANDART', 'ESSENTIEL', 'PREMIUM'] },
+            nombreUtilisateurs: { type: 'number' }
           }
         },
-        Offre:{
-          type:'object',
-          properties:{
-            duree:{type: 'string',enum:['MENSUELLE',"ANNUELLE"]},
-            montant:{type:"number"},
-            services:{type:"string"},
-            id:{type:"number"}
+        Offre: {
+          type: 'object',
+          properties: {
+            duree: { type: 'string', enum: ['MENSUELLE', "ANNUELLE"] },
+            montant: { type: "number" },
+            services: { type: "string" },
+            id: { type: "number" }
           }
         },
-        Lecon:{
-          type:'object',
-          properties:{
-            id:{type:"number"},
-            idFormation:{type:"number"},
-            ordre:{type:"number"},
-            format:{type:'string',enum:["TEXTE","VIDEO","IMAGE"]},
-            contenuTexte:{type:"string"},
-            urlVideo:{type:'string'},
-            urlImage:{type:'string'}
+        Lecon: {
+          type: 'object',
+          properties: {
+            id: { type: "number" },
+            idFormation: { type: "number" },
+            ordre: { type: "number" },
+            format: { type: 'string', enum: ["TEXTE", "VIDEO", "IMAGE"] },
+            contenuTexte: { type: "string" },
+            urlVideo: { type: 'string' },
+            urlImage: { type: 'string' }
           }
         },
-        Compte:{
-          type:'object',
-          properties:{
-            id:{type:"number"},
-            montant:{type:"number"},
-            idEntreprise:{type:"number"},
-            updatedIn:{type:"string"}
+        Compte: {
+          type: 'object',
+          properties: {
+            id: { type: "number" },
+            montant: { type: "number" },
+            idEntreprise: { type: "number" },
+            updatedIn: { type: "string" }
           }
         },
-        Report:{
-          type:'object',
-          properties:{
-            id:{type:'number'},
-            idEntreprise:{type:'number'},
-            typeReport:{type:"string",enum:["FORMATION", "ABONNEMENT","SIGNALEMENT"]},
-            sent_at:{type:"string"},
-            message:{type:"string"}
+        Report: {
+          type: 'object',
+          properties: {
+            id: { type: 'number' },
+            idEntreprise: { type: 'number' },
+            typeReport: { type: "string", enum: ["FORMATION", "ABONNEMENT", "SIGNALEMENT"] },
+            sent_at: { type: "string" },
+            message: { type: "string" }
           }
         }
       }
@@ -189,9 +215,9 @@ const options = {
   },
   // Chemins EXACTS vers tes routes
   apis: [
-    './src/router/*.route.ts',   
-    './src/router/**/*.route.ts',        
-    './src/routes/*.ts',             
+    './src/router/*.route.ts',
+    './src/router/**/*.route.ts',
+    './src/routes/*.ts',
   ],
 };
 

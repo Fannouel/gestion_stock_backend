@@ -1,6 +1,7 @@
 import { Router, type Response, type Request } from "express";
 import { allAdmin, supAdmin } from "../../Middlewares/AuthMiddleware.ts";
 import OfferController from "../../controller/admin/OffreController.ts";
+import { authAdminMiddleware } from "../../Middlewares/AuthAdminMiddleware.ts";
 
 const offerRouter = Router()
 
@@ -150,9 +151,9 @@ offerRouter.get('/:id', allAdmin, async (req: Request, res: Response) => {
  *       400:
  *         description: Données invalides
  */
-offerRouter.post('/', supAdmin, async (req: Request, res: Response) => {
+offerRouter.post('/', authAdminMiddleware, async (req: Request, res: Response) => {
     try {
-        const newOffer = await OfferController.add(req.body, req.currentUser!)
+        const newOffer = await OfferController.add(req.body, req.currentAdmin!)
         res.status(201).json(newOffer)
     } catch (error) {
         res.status(400).json({ success: false, message: error instanceof Error ? error.message : "Failed to create offer" })
@@ -190,11 +191,11 @@ offerRouter.post('/', supAdmin, async (req: Request, res: Response) => {
  *       404:
  *         description: Offre non trouvée
  */
-offerRouter.put('/:id', supAdmin, async (req: Request, res: Response) => {
+offerRouter.put('/:id', authAdminMiddleware, async (req: Request, res: Response) => {
     const { id } = req.params
     if (!isNaN(parseInt(id!))) {
         try {
-            const updatedOffer = await OfferController.update(parseInt(id!), req.body, req.currentUser!)
+            const updatedOffer = await OfferController.update(parseInt(id!), req.body, req.currentAdmin!)
             res.status(200).json(updatedOffer)
         } catch (error) {
             const status = error instanceof Error && error.message.includes("not found") ? 404 : 400
@@ -232,11 +233,11 @@ offerRouter.put('/:id', supAdmin, async (req: Request, res: Response) => {
  *       400:
  *         description: Impossible de supprimer (abonnements actifs)
  */
-offerRouter.delete('/:id', supAdmin, async (req: Request, res: Response) => {
+offerRouter.delete('/:id', authAdminMiddleware, async (req: Request, res: Response) => {
     const { id } = req.params
     if (!isNaN(parseInt(id!))) {
         try {
-            const deletedOffer = await OfferController.delete(parseInt(id!), req.currentUser!)
+            const deletedOffer = await OfferController.delete(parseInt(id!), req.currentAdmin!)
             res.status(200).json(deletedOffer)
         } catch (error) {
             const status = error instanceof Error 

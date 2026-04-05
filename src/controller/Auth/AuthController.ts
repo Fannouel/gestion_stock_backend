@@ -4,23 +4,23 @@ import { PrismaClient, type Utilisateur } from "../../generated/prisma/index.js"
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import type { CurrentUser, LoginPayload, LoginResponse } from "../../interfaces/interfaces.ts";
 import AuthenticationTracker from "../../utils/tasks/AuthenticationTracker.ts";
-import { addDays, addMinutes, isAfter, startOfMonth } from "date-fns";
+import { addDays, addHours, isAfter, startOfMonth } from "date-fns"; // ✅ addMinutes → addHours
 import { sendPasswordResetEmail } from "../../utils/Mail/Mailer.ts";
 import { saveActivity } from "../../utils/History/HistorySaver.ts";
 import CnapsController from "../Cnaps/CnapsController.ts";
-import { userInfo } from "os";
 
 const prisma: PrismaClient = new PrismaClient();
 const { sign, verify } = jwt;
 
-// Clé secrète JWT - À stocker dans les variables d'environnement
-const JWT_SECRET = process.env.JWT_TOKEN || "7FUVHVMB!89VA642I0X3C";
-const JWT_EXPIRES_TIME_MINUTES = 1;
+const JWT_SECRET:string = process.env.JWT_TOKEN! ;
+
+// ✅ FIX 1 : était "1" (1 minute), maintenant 1 heure
+const JWT_EXPIRES_TIME_HOURS = 1;
 
 interface resetPassword {
   code: string,
   newPassword: string,
-  email:string
+  email: string
 }
 
 interface ResponseUser {
@@ -40,7 +40,8 @@ export default class AuthController {
         profession: {
           select: {
             poste: true,
-            entreprise: true
+            entreprise: true,
+            reference: true
           }
         }
       }
@@ -63,7 +64,10 @@ export default class AuthController {
 
     if (await compare(password, user.mdp)) {
 
-      let initializingTokenDate = new Date()
+      const initializingTokenDate = new Date();
+
+      // ✅ FIX 2 : expires_at utilise addHours (1h) au lieu de addMinutes
+      // ✅ FIX 3 : expiresIn était "15MIN" (invalide pour jsonwebtoken), maintenant "1h"
       const token: string = sign(
         {
           userId: user.id,
@@ -73,16 +77,35 @@ export default class AuthController {
           idProfession: user.idProfession,
           idEntreprise: user.profession.entreprise.id,
           created_at: initializingTokenDate,
-          expires_at: addMinutes(initializingTokenDate, JWT_EXPIRES_TIME_MINUTES)
+          expires_at: addHours(initializingTokenDate, JWT_EXPIRES_TIME_HOURS)
         },
         JWT_SECRET,
         {
           noTimestamp: false,
-          expiresIn: "15MIN"
+          expiresIn: "1h" // ✅ chaîne valide pour jsonwebtoken
         }
       );
 
       await AuthenticationTracker.logLogin(user.id, req);
+
+      console.log({
+        success: true,
+        data: {
+          token,
+          user: {
+            id: user.id,
+            nom: user.nom,
+            email: user.email,
+            role: user.role,
+            profession: {
+              entreprise: user.profession.entreprise,
+              poste: user.profession.poste,
+              reference: user.profession.reference
+            }
+          },
+          subscribed: !abonnement ? false : true
+        }
+      })
 
       return {
         success: true,
@@ -93,7 +116,11 @@ export default class AuthController {
             nom: user.nom,
             email: user.email,
             role: user.role,
-            profession: user.profession
+            profession: {
+              entreprise: user.profession.entreprise,
+              poste: user.profession.poste,
+              reference: user.profession.reference
+            }
           },
           subscribed: !abonnement ? false : true
         }
@@ -123,16 +150,16 @@ export default class AuthController {
         expires_at: Date
       } = decoded as any;
 
-      console.log(new Date(tokenData.created_at), new Date(tokenData.expires_at));
-
       /**
-       * Si le token est expiré, on renouvelle
+       * Si le token est expiré, on renouvelle pour 1h supplémentaire
        */
       if (isAfter(new Date(), new Date(tokenData.expires_at))) {
-        console.log("Expiration confirmed.");
+        console.log("Token expiré → renouvellement.");
         const { userId, email, nom, role, idProfession, idEntreprise } = tokenData;
         const newCreatedAt = new Date();
-        const newExpiresAt = addMinutes(newCreatedAt, JWT_EXPIRES_TIME_MINUTES);
+
+        // ✅ FIX 4 : renouvellement aussi sur 1h
+        const newExpiresAt = addHours(newCreatedAt, JWT_EXPIRES_TIME_HOURS);
         const newToken: string = sign(
           {
             userId,
@@ -147,7 +174,7 @@ export default class AuthController {
           JWT_SECRET,
           {
             noTimestamp: false,
-            expiresIn: '15m'
+            expiresIn: '1h' // ✅ cohérent avec le login
           }
         );
         return newToken;
@@ -165,7 +192,7 @@ export default class AuthController {
     email: string;
     password: string;
     idProfession: number;
-    role: "ADMIN" | "USER" | "SUPERADMIN";
+    role: "ADMIN" | "USER";
     sexe: "HOMME" | "FEMME";
     cin: string;
     dateEmbauche: Date;
@@ -177,17 +204,10 @@ export default class AuthController {
     montantEntreprise?: number;
     irsabool: boolean;
     montantIrsa: number;
+    salaire: number
   }): Promise<ResponseUser> {
-    const { cnapsbool, nom, email, password, idProfession, role, cin, sexe, dateEmbauche, situation, enfants = 0, numCnaps, montantPersonnel, montantEntreprise, irsabool, montantIrsa } = data;
+    const { cnapsbool, nom, email, password, idProfession, role, cin, sexe, dateEmbauche, situation, enfants = 0, numCnaps, montantPersonnel, montantEntreprise, irsabool, montantIrsa, salaire } = data;
 
-    console.log(data)
-
-    // return {
-    //   success: true,
-    //   message: "Test",
-    // }
-
-    // // Vérifier si l'email existe déjà
     const existingUser = await prisma.utilisateur.findUnique({
       where: { email }
     });
@@ -199,9 +219,8 @@ export default class AuthController {
       }
     }
 
-    // Vérifier si le CIN existe déjà
     const existingUserByCIN = await prisma.utilisateur.findUnique({
-      where: { email }
+      where: { cin }
     });
 
     if (existingUserByCIN) {
@@ -220,14 +239,10 @@ export default class AuthController {
       }
     }
 
-    // Hasher le mot de passe
     const hashedPassword = await hash(password, 12);
-
-    // Créer une matriculation
     const matricule = `${profession.poste.toUpperCase().substring(0, 3)}${(Math.random() * 1000).toFixed(0)}E${profession.idEntreprise}`
 
     let newUser
-    //Gestion CNAPS
     if (cnapsbool && montantEntreprise && montantPersonnel) {
       newUser = await prisma.utilisateur.create({
         data: {
@@ -244,14 +259,15 @@ export default class AuthController {
           enfants,
           boolcnaps: cnapsbool,
           numeroCnaps: numCnaps!,
-          irsabool
+          irsabool, 
+          salaire
         },
         include: {
           profession: true
         }
       });
 
-      const cnapsCompte = await CnapsController.add({ idPoste: idProfession, idUser: newUser.id, numberCnaps: numCnaps!, idEntreprise: profession.idEntreprise, montantPersonnel, montantEntreprise })
+      await CnapsController.add({ idPoste: idProfession, idUser: newUser.id, numberCnaps: numCnaps!, idEntreprise: profession.idEntreprise, montantPersonnel, montantEntreprise })
 
       return {
         success: true,
@@ -273,7 +289,8 @@ export default class AuthController {
         dateEmbauche: new Date(dateEmbauche),
         enfants,
         boolcnaps: cnapsbool,
-        irsabool
+        irsabool,
+        salaire
       },
       include: {
         profession: true
@@ -281,19 +298,18 @@ export default class AuthController {
     });
 
     if (irsabool && montantIrsa) {
-      const irsa = await prisma.irsa.create({
+      await prisma.irsa.create({
         data: {
           idUser: newUser.id,
           montant: montantIrsa
         }
       })
     }
+
     return {
       success: true,
       data: newUser
     };
-    // // Créer l'utilisateur
-
   }
 
   static extractTokenFromHeader(authHeader: string | undefined): string {
@@ -318,28 +334,22 @@ export default class AuthController {
   }
 
   private static generateResetCode(): string {
-  // Générer 3 bytes (24 bits) ce qui donne environ 16 millions de possibilités
-  const randomBytes = crypto.randomBytes(3);
-  // Convertir en entier et prendre les 6 derniers chiffres
-  const randomNumber = randomBytes.readUIntBE(0, 3);
-  // Formater pour avoir toujours 6 chiffres
-  return (randomNumber % 1000000).toString().padStart(6, '0');
-}
+    const randomBytes = crypto.randomBytes(3);
+    const randomNumber = randomBytes.readUIntBE(0, 3);
+    return (randomNumber % 1000000).toString().padStart(6, '0');
+  }
 
-  // 1. Demande de réinitialisation
   static async forgotPassword(email: string): Promise<any> {
     const user = await prisma.utilisateur.findUnique({ where: { email }, include: { profession: true } });
 
-    console.log(user)
     if (!user) {
       return { message: "Si l'adresse existe, un e-mail a été envoyé." };
     }
 
-    // Supprimer les anciens codes
     await prisma.passwordReset.deleteMany({ where: { email } });
 
     const code = this.generateResetCode();
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 min
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
     await prisma.passwordReset.create({
       data: {
@@ -359,10 +369,8 @@ export default class AuthController {
     return mailSending
   }
 
-  // 2. Vérification du token + réinitialisation
-  static async resetPassword(data: resetPassword): Promise<{ success:boolean, message: string }> {
-
-    const { newPassword, code,email } = data
+  static async resetPassword(data: resetPassword): Promise<{ success: boolean, message: string }> {
+    const { newPassword, code, email } = data
 
     const user = await prisma.utilisateur.findUnique({ where: { email } });
 
@@ -390,7 +398,6 @@ export default class AuthController {
       return { success: false, message: "Ce code a expiré. Veuillez demander une nouvelle réinitialisation." }
     }
 
-    // Mettre à jour le mot de passe
     const updatedUser = prisma.utilisateur.update({
       where: { email: resetRequest.email },
       data: {
@@ -398,13 +405,11 @@ export default class AuthController {
       },
     });
 
-    // Marquer comme utilisé + supprimer les autres
     await prisma.passwordReset.update({
       where: { code },
       data: { used: true },
     });
 
-    // Optionnel : déconnecter toutes les sessions (sécurité)
     await AuthenticationTracker.logLogout((await updatedUser).id);
 
     await saveActivity({
@@ -412,7 +417,6 @@ export default class AuthController {
       action: "Changement de mot de passe"
     })
 
-    return { success:true ,message: "Mot de passe réinitialisé avec succès !" };
-
+    return { success: true, message: "Mot de passe réinitialisé avec succès !" };
   }
 }

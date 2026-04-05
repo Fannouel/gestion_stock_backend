@@ -1,5 +1,5 @@
 import { PrismaClient, type Offre, DureeAbonnement, formuleOffre } from "../../generated/prisma/index.js";
-import type { CurrentUser } from "../../interfaces/interfaces.ts";
+import type { CurrentAdmin, CurrentUser } from "../../interfaces/interfaces.ts";
 import { savesuperAdminActivity } from "../../utils/History/HistorySaver.ts";
 
 const prisma: PrismaClient = new PrismaClient()
@@ -37,7 +37,7 @@ export default class OfferController {
         }
     }
 
-    static async add(data: PostOffre, user: CurrentUser) {
+    static async add(data: PostOffre, user: CurrentAdmin) {
         try {
             // Convert montant to integer if it's a number
             const offerData = {
@@ -47,10 +47,11 @@ export default class OfferController {
             
             const newOffer = await prisma.offre.create({ data: offerData })
             
-            await savesuperAdminActivity({
-                idUser: user.userId,
-                action: JSON.stringify({ type: "Ajout offre abonnement", data: newOffer })
-            })
+            console.log({id:user.userId,newOffer})
+            // await savesuperAdminActivity({
+            //     idUser: user.userId,
+            //     action: JSON.stringify({ type: "Ajout offre abonnement", data: newOffer })
+            // })
             
             return newOffer
         } catch (error) {
@@ -59,7 +60,7 @@ export default class OfferController {
         }
     }
 
-    static async update(id: number, data: PostOffre, user: CurrentUser) {
+    static async update(id: number, data: PostOffre, user: CurrentAdmin) {
         try {
             // First check if offer exists
             const existingOffer = await prisma.offre.findUnique({ where: { id } })
@@ -90,7 +91,7 @@ export default class OfferController {
         }
     }
 
-    static async delete(id: number, user: CurrentUser) {
+    static async delete(id: number, user: CurrentAdmin) {
         try {
             // First check if offer exists and has no active subscriptions
             const offer = await prisma.offre.findUnique({

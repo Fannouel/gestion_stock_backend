@@ -5,6 +5,7 @@ import { authAdmin, authMiddleware } from "../Middlewares/AuthMiddleware.ts";
 import multer from "multer";
 import multerS3 from "multer-s3";
 import minioClient from "../utils/upload/minioClient.ts";
+import { garanteeUsersSubscriptionAcceptedNumber } from "../Middlewares/AbonnementMiddleware.ts";
 
 const authRouter = Router();
 
@@ -65,7 +66,7 @@ const uploadAvatar = multer({
  *           type: string
  *         role:
  *           type: string
- *           enum: [ADMIN, USER, SUPERADMIN]
+ *           enum: [ADMIN, USER]
  *         profession:
  *           type: object
  *           properties:
@@ -309,6 +310,8 @@ authRouter.post("/login", async (req: Request, res: Response) => {
  *                 type: boolean
  *               montantIrsa:
  *                 type: integer
+ *               salaire:
+ *                 type: integer
  *     responses:
  *       201:
  *         description: Compte créé avec succès
@@ -321,8 +324,7 @@ authRouter.post("/login", async (req: Request, res: Response) => {
  *       500:
  *         description: Erreur serveur
  */
-authRouter.post("/register", async (req: Request, res: Response) => {
-  console.log("[Register] Body reçu →", req.body);
+authRouter.post("/register",garanteeUsersSubscriptionAcceptedNumber, async (req: Request, res: Response) => {
   try {
     const result = await AuthController.register(req.body);
     res.status(result.success ? 201 : 400).json(result);
@@ -437,7 +439,7 @@ authRouter.post("/forgot-password", async (req: Request, res: Response) => {
  */
 authRouter.post("/reset-password", async (req: Request, res: Response) => {
   try {
-    const result = await AuthController.resetPassword(req.body,req.currentUser!);
+    const result = await AuthController.resetPassword(req.body);
     res.status(200).json(result);
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message || "Échec de la réinitialisation" });

@@ -1,7 +1,9 @@
 import { Router } from "express";
 import { type Request, type Response } from "express";
 import ProfessionController from "../../controller/RH/ProfessionController.ts";
-import { allAdmin, authAdmin } from "../../Middlewares/AuthMiddleware.ts";
+import { allAdmin, authAdmin, authMiddleware } from "../../Middlewares/AuthMiddleware.ts";
+import { requireAbonnement } from "../../Middlewares/AbonnementMiddleware.ts";
+import { authAdminMiddleware } from "../../Middlewares/AuthAdminMiddleware.ts";
 
 const professionRouter = Router()
 
@@ -23,7 +25,7 @@ const professionRouter = Router()
  *               items:
  *                 $ref: '#/components/schemas/Profession'
  */
-professionRouter.get('/',allAdmin,async (req:Request,res:Response)=>{
+professionRouter.get('/', allAdmin, async (req: Request, res: Response) => {
     const profession = await ProfessionController.professions(req.currentUser!)
     res.status(200).send(profession)
 })
@@ -44,17 +46,23 @@ professionRouter.get('/',allAdmin,async (req:Request,res:Response)=>{
  *           type: integer
  *     responses:
  *       200:
- *         description: Profession trouvée
+ *         description: Profession trouvé
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: Object
+ *               items:
+ *                 $ref: '#/components/schemas/Profession'
  *       300:
  *         description: ID invalide
  */
-professionRouter.get('/id/:id',allAdmin,async (req:Request,res:Response)=>{
-    const {id} = req.params
-    if(!isNaN(parseInt(id!))){
+professionRouter.get('/id/:id', allAdmin, async (req: Request, res: Response) => {
+    const { id } = req.params
+    if (!isNaN(parseInt(id!))) {
         const profession = await ProfessionController.professionById(parseInt(id!))
         res.status(200).send(profession)
-    }else{
-        res.status(300).send({error:"Parameter id of type number expected."})
+    } else {
+        res.status(300).send({ error: "Parameter id of type number expected." })
     }
 })
 
@@ -76,14 +84,10 @@ professionRouter.get('/id/:id',allAdmin,async (req:Request,res:Response)=>{
  *       200:
  *         description: Profession créée
  */
-professionRouter.post('/',async (req:Request,res:Response)=>{
-    const {poste,salaire,idEntreprise} = req.body
-    if(poste.trim()!=="" && !isNaN(salaire)){
-        const profession = await ProfessionController.addNewProfession({poste,salaire,idEntreprise},req.currentUser!)
-        res.status(200).send(profession)
-    }else{
-        res.status(300).send({error:"Value poste of type string and salaire of type number expected."})
-    }
+professionRouter.post('/', requireAbonnement, authMiddleware, async (req: Request, res: Response) => {
+    const { poste, idEntreprise } = req.body
+    const profession = await ProfessionController.addNewProfession({ poste, idEntreprise }, req.currentUser!)
+    res.status(200).send(profession)
 })
 
 /**
@@ -110,25 +114,24 @@ professionRouter.post('/',async (req:Request,res:Response)=>{
  *       200:
  *         description: Profession mise à jour
  */
-professionRouter.put('/:id',allAdmin,async (req:Request,res:Response)=>{
-    const {poste,salaire} = req.body
-    const {id} = req.params
+professionRouter.put('/:id', allAdmin, requireAbonnement, async (req: Request, res: Response) => {
+    const { poste } = req.body
+    const { id } = req.params
     console.log(req.body)
 
-    if(poste.trim()!=="" && !isNaN(parseInt(salaire)) && !isNaN(req.currentUser?.idEntreprise!) && !isNaN(parseInt(id!))){
-        const profession = await ProfessionController.updateProfession(
-            parseInt(id!),
-            {
-                poste,
-                salaire,
-                idEntreprise:req.currentUser?.idEntreprise!
-            },
-            req.currentUser!
-        )
-        res.status(200).send(profession)
-    }else{
-        res.status(300).send({error:"Parameter id of type number, value poste of type string and salaire of type number expected."})
-    }
+    // if(poste.trim()!=="" && !isNaN(parseInt(salaire)) && !isNaN(req.currentUser?.idEntreprise!) && !isNaN(parseInt(id!))){
+    const profession = await ProfessionController.updateProfession(
+        parseInt(id!),
+        {
+            poste,
+            idEntreprise: req.currentUser?.idEntreprise!
+        },
+        req.currentUser!
+    )
+    res.status(200).send(profession)
+    // }else{
+    //     res.status(300).send({error:"Parameter id of type number, value poste of type string and salaire of type number expected."})
+    // }
 })
 
 /**
@@ -160,14 +163,14 @@ professionRouter.put('/:id',allAdmin,async (req:Request,res:Response)=>{
  *       200:
  *         description: Profession suprimmée
  */
-professionRouter.delete('/:id', allAdmin, async (req:Request,res:Response)=>{
-    const {idUser,token} = req.body
-    const {id} = req.params
-    if(!isNaN(parseInt(idUser)) && !isNaN(parseInt(id!))){
-        const profession = await ProfessionController.deleteProfession(parseInt(id!),req.currentUser!)
+professionRouter.delete('/:id', allAdmin, requireAbonnement, async (req: Request, res: Response) => {
+    const { idUser, token } = req.body
+    const { id } = req.params
+    if (!isNaN(parseInt(idUser)) && !isNaN(parseInt(id!))) {
+        const profession = await ProfessionController.deleteProfession(parseInt(id!), req.currentUser!)
         res.status(200).send(profession)
-    }else{
-        res.status(300).send({error:"Parameter id or idUser of type number, value token of type string expected."})
+    } else {
+        res.status(300).send({ error: "Parameter id or idUser of type number, value token of type string expected." })
     }
 })
 
@@ -183,7 +186,7 @@ professionRouter.delete('/:id', allAdmin, async (req:Request,res:Response)=>{
  *       200:
  *         description: Bilan par poste
  */
-professionRouter.get('/bilan',authAdmin,async (req:Request,res:Response)=>{
+professionRouter.get('/bilan', authAdmin, async (req: Request, res: Response) => {
     const bilan = await ProfessionController.bilanProfession(req.currentUser!)
     res.status(200).send(bilan)
 })

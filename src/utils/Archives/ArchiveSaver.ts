@@ -5,7 +5,7 @@ const prisma:PrismaClient = new PrismaClient()
 
 interface DataToSave{
     idActivity : number,
-    dataType : "USER" | "PROFESSION" | "PRODUCT" | "TRANSACTION" | "COMMAND",
+    dataType : "USER" | "PROFESSION" | "PRODUCT" | "TRANSACTION" | "COMMAND" | "ENTREPOT" | "STOCK",
     data    : string
 }
 

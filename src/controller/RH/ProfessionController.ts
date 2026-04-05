@@ -22,9 +22,9 @@ export default class ProfessionController{
      * @returns
      */
     static async addNewProfession(data:PostProfession ,user:CurrentUser): Promise<ResponseProfession>{
-        const {poste,salaire,idEntreprise} = data
+        const {poste,idEntreprise} = data
 
-        const concerned = await prisma.profession.findFirst({where:{poste,idEntreprise,salaire}})
+        const concerned = await prisma.profession.findFirst({where:{poste,idEntreprise}})
         const reference = `PRO${Date.now().toString().substring(0,7)}#E${idEntreprise}`
 
         if(!concerned){
@@ -33,7 +33,6 @@ export default class ProfessionController{
                 const profession = await prisma.profession.create({
                     data:{
                         poste,
-                        salaire,
                         idEntreprise,
                         reference
                     }
@@ -73,7 +72,7 @@ export default class ProfessionController{
      * @returns 
      */
     static async updateProfession(id:number,data:PostProfession,user:CurrentUser):Promise<ResponseProfession>{
-        const {poste,salaire} = data
+        const {poste} = data
         const profession = await prisma.profession.findUnique({
             where:{
                 id
@@ -83,8 +82,7 @@ export default class ProfessionController{
             try{
                 const updatedProfession = await prisma.profession.update({
                     data:{
-                        poste,
-                        salaire
+                        poste
                     },
                     where:{
                         id
@@ -250,9 +248,9 @@ export default class ProfessionController{
                 let count = 0
                 let s = 0
                 profession.utilisateurs.forEach(u=>{
-                    salary += profession.salaire
+                    salary += u.salaire
                     count++
-                    s += profession.salaire
+                    s += u.salaire
                 })
                 statsProfession.push({
                     poste:profession.poste,
