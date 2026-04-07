@@ -12,3 +12,6 @@ Dockerfile
 prisma/migrations
 api-test-curl.bash
 test.txt
+nodemon.json.example
+.github
+uploads/

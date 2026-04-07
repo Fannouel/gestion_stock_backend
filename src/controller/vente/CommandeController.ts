@@ -37,6 +37,9 @@ export default class CommandeController {
             data: commande
         }
     }
+
+   
+     // Dans commandes() - ligne 48 environ
     static async commandes(user: CurrentUser): Promise<Commande[]> {
         return await prisma.commande.findMany({
             where: {
@@ -47,7 +50,7 @@ export default class CommandeController {
             include: {
                 produit: true,
                 factures: true,
-                client: true
+                client: true 
             }
         })
     }
@@ -67,10 +70,31 @@ export default class CommandeController {
 
         const clientCommand = await this.resolveClient(client, user.idEntreprise)
 
-        if (!isToday(new Date(datePaiement)) && isBefore(new Date(datePaiement), new Date())) {
-            return {
-                success: false,
-                message: "La date de paiement ne doit pas être au passé."
+        const today = new Date()
+        today.setHours(0, 0, 0, 0)
+
+        // Règles de date selon le type de paiement
+        if (typePaiement === 'CASH' || typePaiement === 'MOBILE_MONEY') {
+            // Forcer la date à aujourd'hui
+            datePaiement = new Date() as any
+        } else if (typePaiement === 'CHECK') {
+            // Forcer J+5
+            const bankDate = new Date()
+            bankDate.setDate(bankDate.getDate() + 5)
+            datePaiement = bankDate as any
+        } else if (typePaiement === 'CREDIT') {
+            // Le client choisit, max 10 jours
+            const payDate = new Date(datePaiement)
+            payDate.setHours(0, 0, 0, 0)
+            const maxDate = new Date()
+            maxDate.setDate(maxDate.getDate() + 10)
+            maxDate.setHours(0, 0, 0, 0)
+
+            if (payDate < today) {
+                return { success: false, message: "La date de paiement ne peut pas être dans le passé." }
+            }
+            if (payDate > maxDate) {
+                return { success: false, message: "La date de paiement ne peut pas dépasser 10 jours pour un crédit." }
             }
         }
 
@@ -79,6 +103,9 @@ export default class CommandeController {
             reference = `COM${dateRef}C${clientCommand.id}P${idProduit}`
         }
 
+        // Validation automatique seulement pour CASH et MOBILE_MONEY
+        const isAutoValidated = typePaiement === 'CASH' || typePaiement === 'MOBILE_MONEY'
+
         // Ajout commande
         const newCommand = await prisma.commande.create(
             {
@@ -86,15 +113,15 @@ export default class CommandeController {
                     idProduit,
                     quantite,
                     idClient: clientCommand.id,
-                    valide: false,
+                    valide: isAutoValidated,
                     datePaiement: new Date(datePaiement),
                     reference,
                     typePaiement
                 },
                 include: {
                     factures: true,
-                    client:true,
-                    produit:true
+                    client: true,
+                    produit: true
                 }
             }
         )
@@ -106,7 +133,7 @@ export default class CommandeController {
          * @produit Produit concerné
          * @nouvelleQuantite Nouvelle quantité su produit
          */
-        const produit = await prisma.produit.findUnique({ where: { id: idProduit }, include:{Stock:true} })
+        const produit = await prisma.produit.findUnique({ where: { id: idProduit }, include: { Stock: true } })
 
         if (!produit) return {
             success: false,
@@ -132,7 +159,7 @@ export default class CommandeController {
             data: {
                 idCommande: newCommand.id,
                 datePaiement: new Date(datePaiement),
-                payed: isToday(new Date(datePaiement)),
+                payed: isAutoValidated,
                 retard: false,
                 numero
             }
@@ -140,7 +167,8 @@ export default class CommandeController {
 
         newCommand.factures.push(facture)
 
-        if (typePaiement.toString() !== "CREDIT") {
+        if (isAutoValidated) {
+            // CASH / MOBILE_MONEY : transaction de sortie immédiate
             TransactionController.create({
                 type: "SORTIE",
                 quantite,
@@ -151,6 +179,7 @@ export default class CommandeController {
                 user
             )
         } else {
+            // BANK / CREDIT : réserver la quantité sans créer la transaction de vente
             let nouvelleQuantite = produit.quantite - quantite
 
             if (nouvelleQuantite! < 0) {
@@ -260,6 +289,11 @@ export default class CommandeController {
                 },
                 where: {
                     id
+                }, 
+                include:{
+                    produit: true,
+                    client: true,
+                    factures: true
                 }
             }
         )
