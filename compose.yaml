@@ -1,0 +1,46 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: npm run start
+    ports:
+      - "3000:3000"
+      - "9229:9229"  # Pour le debugging
+    environment:
+      - NODE_ENV=development
+      - DATABASE_URL=postgresql://postgres:root@db:5432/smart?schema=public
+      - JWT_TOKEN=7FUVHVMB!89VA642I0X3C
+      - MVOLA_API_MERCHANT_NUMBER=0343895765
+      - MVOLA_API_CONSUMMER_KEY=fRVckQ0I5Uawp3LifKqid6MlRcIa
+      - MVOLA_API_CONSUMMER_SECRET=cf1a9mw4NNiD20FgqwfnpuvHYBMa
+      - MVOLA_API_PRODUCT_URL=https://api.mvola.mg
+      - MVOLA_API_SANDBOX_URL=https://devapi.mvola.mg
+      - PORT=3000
+    volumes:
+      - .:/app
+      - /app/node_modules
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: root
+      POSTGRES_DB: smart
+    ports:
+      - "5433:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  db-data:
