@@ -8,6 +8,7 @@ import {
 } from "../../interfaces/interfaces.ts";
 import { save } from "../../utils/Archives/ArchiveSaver.ts";
 import { saveActivity } from "../../utils/History/HistorySaver.ts";
+import { toBaseUnit } from "../../utils/tasks/uniteConverter.ts";
 import { NotificationController } from "../Notifications/NotificationsController.ts";
 import EntrepotController from "./entrepotController.ts";
 import { create as createFournisseur } from "./fournisseur/fournisseurController.ts";
@@ -42,7 +43,7 @@ export class ProduitController {
                 numero, nom, prix, vente = 0, transport = 0, type,
                 quantite = 0, idEntreprise, method, finalite,
                 nom_fournisseur, telephone_fournisseur, nif, stat, email_fournisseur,
-                ville_entrepot, zone_entrepot,idUnite
+                ville_entrepot, zone_entrepot, idUnite
             } = data;
 
             const prixTotal = quantite * (prix + transport);
@@ -58,11 +59,19 @@ export class ProduitController {
                 };
             }
 
+            // Récupérer le taux de conversion de l'unité choisie
+            const unite = await prisma.unite.findUnique({ where: { id: idUnite } });
+            if (!unite) return { success: false, message: "Unité introuvable." };
+
+            // Toutes les quantités stockées en unité de base
+            const quantiteBase = toBaseUnit(quantite, unite.valeur_conversion);
+            // const prixTotal = quantite * (prix + transport); // prix reste sur quantité saisie
+
             // 1. Création du produit (quantite = 0, sera mis à jour juste après)
             const newProduct = await prisma.produit.create({
                 data: {
                     numero, nom, prixAchat: prix, prixVente: vente,
-                    type, idEntreprise, paiement: method, finalite, quantite: 0,idUnite
+                    type, idEntreprise, paiement: method, finalite, quantite: 0, idUnite
                 },
             });
 
@@ -81,14 +90,14 @@ export class ProduitController {
             await StockController.add({
                 idProduit: newProduct.id,
                 idEntrepot: entrepotResult.data.id,
-                quantite,
+                quantite: quantiteBase,
                 transport,
             });
 
             // 4. Synchroniser Produit.quantite
             await prisma.produit.update({
                 where: { id: newProduct.id },
-                data: { quantite },
+                data: { quantite: quantiteBase },
             });
 
             // 5. Transaction ENTREE
@@ -97,7 +106,7 @@ export class ProduitController {
                 data: {
                     produitId: newProduct.id,
                     type: "ENTREE",
-                    quantite,
+                    quantite: quantiteBase,
                     date: new Date(),
                     ref: genRef,
                     prixUnitaire: prix,
@@ -168,10 +177,17 @@ export class ProduitController {
             prixAchat: number;
             transport: number;
             method: "CASH" | "CREDIT" | "BANK" | "MOBILE_MONEY" | "CHECK";
+            idUniteEntree: number
         },
         user: CurrentUser
     ): Promise<ResponseProduit> {
-        const { idEntrepot, quantite, prixAchat, transport, method } = payload;
+        const { idEntrepot, quantite, prixAchat, transport, method, idUniteEntree } = payload;
+
+        // L'unité d'entrée peut être différente de l'unité principale du produit
+        const uniteEntree = await prisma.unite.findUnique({ where: { id: idUniteEntree } });
+        if (!uniteEntree) return { success: false, message: "Unité introuvable." };
+
+        const quantiteBase = toBaseUnit(quantite, uniteEntree.valeur_conversion);
 
         const produit = await prisma.produit.findUnique({
             where: { id: produitId, idEntreprise: user.idEntreprise },
@@ -190,12 +206,12 @@ export class ProduitController {
         }
 
         // 1. Stock
-        await StockController.add({ idProduit: produitId, idEntrepot, quantite, transport });
+        await StockController.add({ idProduit: produitId, idEntrepot, quantite: quantiteBase, transport });
 
         // 2. Produit.quantite
         const updatedProduit = await prisma.produit.update({
             where: { id: produitId },
-            data: { quantite: produit.quantite + quantite },
+            data: { quantite: produit.quantite + quantiteBase },
         });
 
         // 3. Transaction ENTREE
@@ -204,7 +220,7 @@ export class ProduitController {
             data: {
                 produitId,
                 type: "ENTREE",
-                quantite,
+                quantite:quantiteBase,
                 date: new Date(),
                 ref,
                 prixUnitaire: prixAchat,
@@ -222,7 +238,7 @@ export class ProduitController {
 
         await saveActivity({
             idUser: user.userId,
-            action: JSON.stringify({ type: "Réapprovisionnement", data: { produitId, quantite } }),
+            action: JSON.stringify({ type: "Réapprovisionnement", data: { produitId, quantiteBase } }),
         });
 
         await NotificationController.createAndNotify(
@@ -230,7 +246,7 @@ export class ProduitController {
             "APPROVISIONNEMENT",
             "Stock approvisionné",
             `+${quantite} unités de ${produit.nom}`,
-            { produitId, quantite, nom: produit.nom }
+            { produitId, quantiteBase, nom: produit.nom }
         );
 
         return { success: true, data: updatedProduit };
@@ -268,7 +284,7 @@ export class ProduitController {
             select: {
                 nom: true, numero: true, prixAchat: true, prixVente: true, type: true, quantite: true,
                 transactions: true, commandes: true, Stock: {
-                    select: { quantite: true, dateDepot: true,transport: true,entrepot:true, id:true,reference:true }
+                    select: { quantite: true, dateDepot: true, transport: true, entrepot: true, id: true, reference: true }
                 },
             },
         });

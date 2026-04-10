@@ -315,7 +315,7 @@ model Unite{
   symbol  String
   type  String
   base_unit String
-  valeur_conversion Int
+  valeur_conversion Float
 
   isGlobal  Boolean @default(false)
   idEntreprise  Int?
@@ -434,6 +434,8 @@ model Transaction {
   id           Int             @id @default(autoincrement())
   type         TransactionType
   quantite     Int
+  quantiteSaisie  Int
+  idUnite      Int
   prixUnitaire Int // prix au moment de la transaction
   date         DateTime        @default(now())
   produitId    Int

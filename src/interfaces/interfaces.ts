@@ -206,7 +206,8 @@ export interface TransactionCreateInput {
     quantite: number;
     prixUnitaire: number;
     produitId: number;
-    transport?: number
+    transport?: number;
+    idUnite:number
 }
 
 export interface TransactionUpdateInput {

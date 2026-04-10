@@ -3,6 +3,7 @@ import type { Transaction, TransactionType } from "../../generated/prisma/index.
 import type { CurrentUser, TransactionCreateInput, TransactionUpdateInput } from "../../interfaces/interfaces.ts";
 import { save } from "../../utils/Archives/ArchiveSaver.ts";
 import { saveActivity } from "../../utils/History/HistorySaver.ts";
+import { toBaseUnit } from "../../utils/tasks/uniteConverter.ts";
 import { NotificationController } from "../Notifications/NotificationsController.ts";
 import StockController from "./stockController.ts";
 
@@ -40,7 +41,7 @@ export class TransactionController {
      *        qui choisit l'entrepôt cible.
      */
     static async create(data: TransactionCreateInput, user: CurrentUser): Promise<ResponseTransaction> {
-        const { type, quantite, prixUnitaire, produitId, transport = 0 } = data;
+        const { type, quantite, prixUnitaire, produitId, transport = 0, idUnite } = data;
 
         if (quantite <= 0) return { success: false, message: "La quantité doit être positive." };
         if (prixUnitaire <= 0) return { success: false, message: "Le prix unitaire doit être positif." };
@@ -57,8 +58,19 @@ export class TransactionController {
             });
             if (!produit) return { success: false, message: `Produit id:${produitId} introuvable.` };
 
+            // Récupérer l'unité de la transaction (peut différer de l'unité du produit)
+            // ex: produit en "kapoaka" mais on entre "6 Kg"
+            const uniteTransaction = idUnite
+                ? await tx.unite.findUnique({ where: { id: idUnite } })
+                : produit.unite;
+
+            if (!uniteTransaction) return { success: false, message: "Unité introuvable." };
+
+            // ── Convertir la quantité saisie en unité de base ──────────────────
+            const quantiteBase = toBaseUnit(quantite, uniteTransaction.valeur_conversion);
+
             const montantTransaction = quantite * (prixUnitaire + transport);
-            let nouvelleQuantite = produit.quantite;
+            let nouvelleQuantite = quantiteBase;
 
             if (type === "ENTREE") {
                 if (solde < montantTransaction) {
@@ -68,10 +80,10 @@ export class TransactionController {
                     };
                 }
                 solde -= montantTransaction;
-                nouvelleQuantite += quantite;
+                nouvelleQuantite += quantiteBase;
 
                 // Mise à jour Stock (ajoute à la dernière ligne)
-                await StockController.addToStock(quantite, produit.Stock);
+                await StockController.addToStock(quantiteBase, produit.Stock);
 
                 await NotificationController.createAndNotify(
                     user.idEntreprise,
@@ -124,7 +136,7 @@ export class TransactionController {
             return await tx.transaction.create({
                 data: {
                     type: type as TransactionType,
-                    quantite,
+                    quantite:quantiteBase,
                     prixUnitaire,
                     produitId,
                     ref,
