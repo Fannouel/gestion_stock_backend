@@ -42,7 +42,7 @@ export class ProduitController {
                 numero, nom, prix, vente = 0, transport = 0, type,
                 quantite = 0, idEntreprise, method, finalite,
                 nom_fournisseur, telephone_fournisseur, nif, stat, email_fournisseur,
-                ville_entrepot, zone_entrepot,
+                ville_entrepot, zone_entrepot,idUnite
             } = data;
 
             const prixTotal = quantite * (prix + transport);
@@ -62,7 +62,7 @@ export class ProduitController {
             const newProduct = await prisma.produit.create({
                 data: {
                     numero, nom, prixAchat: prix, prixVente: vente,
-                    type, idEntreprise, paiement: method, finalite, quantite: 0,
+                    type, idEntreprise, paiement: method, finalite, quantite: 0,idUnite
                 },
             });
 

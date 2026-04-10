@@ -30,7 +30,7 @@ enum TransType {
 }
 
 enum formuleOffre {
-  ESSAI
+  ESSAI // 1 utilisateur
   ESSENTIEL // = SIMPLE (5 users, sans PDF)
   STANDART // gardé pour compatibilité
   PREMIUM // 25 users, tout inclus
@@ -309,6 +309,21 @@ model Client {
   @@map("clients")
 }
 
+model Unite{
+  id  Int   @id @default(autoincrement())
+  nom_unite String
+  symbol  String
+  type  String
+  base_unit String
+  valeur_conversion Int
+
+  isGlobal  Boolean @default(false)
+  idEntreprise  Int?
+
+  produits Produit[]
+  @@map("unite")
+}
+
 model Produit {
   id              Int         @id @default(autoincrement())
   numero          String      @unique // ex: REF001
@@ -319,6 +334,7 @@ model Produit {
   quantite        Int         @default(0) // stock actuel
   // transport    Int         @default(0)
   idEntreprise    Int
+  idUnite         Int
   paiement        PayType
   timestamp       DateTime    @default(now())
   finalite        productType
@@ -329,6 +345,7 @@ model Produit {
   transactions Transaction[]
   commandes    Commande[]
   Stock        Stock[]
+  unite        Unite        @relation(fields: [idUnite],references: [id])
 
   @@map("produits")
 }
@@ -351,6 +368,7 @@ model Stock {
   idProduit  Int
   idEntrepot Int
   quantite   Int
+  idUnite    Int
   transport  Int
   dateDepot  DateTime @default(now())
 

@@ -105,7 +105,7 @@ setupSocketHandlers(io);
 // checkLowStockProducts();
 
 // ── Démarrage ─────────────────────────────────────────────────────────────
-server.listen(3000, () => {
+server.listen(3000,'0.0.0.0', () => {
   console.log('🚀 Serveur Express et Socket.IO démarré sur le port 3000');
   console.log(`🌐 CORS autorisé pour : ${FRONTEND_URL}`);
 

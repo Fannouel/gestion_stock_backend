@@ -155,6 +155,7 @@ export interface ProduitCreateInput {
     prix: number;
     type: string;
     quantite?: number;
+    idUnite: number;
     transport?: number;
     vente?: number;
     idEntreprise: number,
