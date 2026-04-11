@@ -81,24 +81,25 @@ export default class ArchivesController {
                         prixAchat,
                         prixVente,
                         type,
-                        paiement // Champ ajouté
+                        paiement, // Champ ajouté
+                     
                     }
                 })
                 await this.activitySaver("produit", user.userId, archive.data)
                 return restoredData
             }
             case ("PROFESSION"): {
-                const { salaire, poste, idEntreprise, reference } = JSON.parse(archive.data) as Profession
+                const { poste, idEntreprise, reference } = JSON.parse(archive.data) as Profession
                 restoredData = await prisma.profession.create({
-                    data: { salaire, poste, idEntreprise, reference }
+                    data: { poste, idEntreprise, reference }
                 })
                 await this.activitySaver("profession", user.userId, archive.data)
                 return restoredData
             }
             case ("TRANSACTION"): {
-                const { produitId, type, prixUnitaire, quantite, ref, date } = JSON.parse(archive.data) as Transaction
+                const { produitId, type, prixUnitaire, quantite, ref, date, quantiteSaisie,idUnite } = JSON.parse(archive.data) as Transaction
                 restoredData = await prisma.transaction.create({
-                    data: { produitId, type, prixUnitaire, quantite, ref, date }
+                    data: { produitId, type, prixUnitaire, quantite, ref, date, quantiteSaisie,idUnite }
                 })
                 await this.activitySaver("transaction", user.userId, archive.data)
                 return restoredData

@@ -43,7 +43,7 @@ export default class CnapsController{
             }
         }
 
-        const newCnapsNumber = `C${Date.now().toString().substring(4,9)}${user.situation.toString().substring(0,1) + 'E'+user.enfants}P${idPoste}`
+        const newCnapsNumber = `C${Date.now().toString().substring(4,9)}${user.situation!.toString().substring(0,1) + 'E'+user.enfants}P${idPoste}`
 
         try {
 

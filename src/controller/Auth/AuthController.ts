@@ -1,10 +1,10 @@
 import { compare, hash } from "bcrypt";
-import crypto from "crypto"
-import { PrismaClient, type Utilisateur } from "../../generated/prisma/index.js";
+import crypto from "crypto";
+import { PrismaClient, type Profession, type Utilisateur } from "../../generated/prisma/index.js";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import type { CurrentUser, LoginPayload, LoginResponse } from "../../interfaces/interfaces.ts";
 import AuthenticationTracker from "../../utils/tasks/AuthenticationTracker.ts";
-import { addDays, addHours, isAfter, startOfMonth } from "date-fns"; // ✅ addMinutes → addHours
+import { addDays, addHours, isAfter, startOfMonth } from "date-fns";
 import { sendPasswordResetEmail } from "../../utils/Mail/Mailer.ts";
 import { saveActivity } from "../../utils/History/HistorySaver.ts";
 import CnapsController from "../Cnaps/CnapsController.ts";
@@ -12,24 +12,85 @@ import CnapsController from "../Cnaps/CnapsController.ts";
 const prisma: PrismaClient = new PrismaClient();
 const { sign, verify } = jwt;
 
-const JWT_SECRET:string = process.env.JWT_TOKEN! ;
-
-// ✅ FIX 1 : était "1" (1 minute), maintenant 1 heure
+const JWT_SECRET: string = process.env.JWT_TOKEN!;
 const JWT_EXPIRES_TIME_HOURS = 1;
 
-interface resetPassword {
-  code: string,
-  newPassword: string,
-  email: string
+// ─────────────────────────────────────────────────────────────────────────────
+// TYPES
+// ─────────────────────────────────────────────────────────────────────────────
+
+interface ResetPassword {
+  code: string;
+  newPassword: string;
+  email: string;
 }
 
 interface ResponseUser {
-  success: boolean,
-  data?: Utilisateur,
-  message?: string
+  success: boolean;
+  data?: Utilisateur;
+  message?: string;
 }
 
+/**
+ * Payload complet pour l'inscription.
+ *
+ * Champs OBLIGATOIRES (toujours requis) :
+ *   nom, email, password, role
+ *
+ * Champs CONDITIONNELS selon infoperso :
+ *   Si infoperso = true  → idProfession, sexe, cin, dateEmbauche, situation,
+ *                          salaire sont attendus (mais restent techniquement
+ *                          optionnels pour éviter un crash si oubliés).
+ *   Si cnapsbool = true  → numCnaps, montantPersonnel, montantEntreprise
+ *   Si irsabool  = true  → montantIrsa
+ */
+interface RegisterPayload {
+  nom: string;
+  email: string;
+  password: string;
+  role?: "ADMIN" | "USER";
+  // Activation des blocs optionnels
+  infoperso: boolean;
+  cnapsbool?: boolean;
+  irsabool?: boolean;
+  // Infos personnelles (facultatives)
+  idProfession?: number;
+  sexe?: "HOMME" | "FEMME";
+  cin?: string;
+  dateEmbauche?: Date;
+  situation?: "CELIBATAIRE" | "MARIE";
+  enfants?: number;
+  salaire?: number;
+  // CNAPS (facultatif)
+  numCnaps?: string;
+  montantPersonnel?: number;
+  montantEntreprise?: number;
+  // IRSA (facultatif)
+  montantIrsa?: number;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HELPERS PRIVÉS
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Génère un matricule unique à partir du poste et de l'entreprise. */
+function buildMatricule(poste: string, idEntreprise: number): string {
+  const rand = Math.floor(Math.random() * 1000).toString().padStart(3, "0");
+  return `${poste.toUpperCase().substring(0, 3)}${rand}E${idEntreprise}`;
+}
+
+/** Génère un matricule neutre quand aucune profession n'est renseignée. */
+function buildAnonymousMatricule(): string {
+  return `USR${Date.now().toString().substring(7)}`;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CONTROLLER
+// ─────────────────────────────────────────────────────────────────────────────
+
 export default class AuthController {
+
+  // ── LOGIN ─────────────────────────────────────────────────────────────────
 
   static async login(data: LoginPayload, req: any): Promise<LoginResponse> {
     const { email, password } = data;
@@ -38,279 +99,237 @@ export default class AuthController {
       where: { email },
       include: {
         profession: {
-          select: {
-            poste: true,
-            entreprise: true,
-            reference: true
-          }
-        }
-      }
+          select: { poste: true, entreprise: true, reference: true },
+        },
+      },
     });
 
-    const abonnement = await prisma.abonnement.findFirst({
-      where: {
-        endDate: {
-          gte: startOfMonth(new Date())
-        }
-      }
-    })
-
     if (!user) {
-      return {
-        success: false,
-        message: "Adresse email incorrect ou inexistant."
-      };
+      return { success: false, message: "Adresse email incorrecte ou inexistante." };
     }
 
-    if (await compare(password, user.mdp)) {
+    const passwordMatch = await compare(password, user.mdp);
+    if (!passwordMatch) {
+      return { success: false, message: "Mot de passe incorrect." };
+    }
 
-      const initializingTokenDate = new Date();
+    const abonnement = await prisma.abonnement.findFirst({
+      where: { endDate: { gte: startOfMonth(new Date()) } },
+    });
 
-      // ✅ FIX 2 : expires_at utilise addHours (1h) au lieu de addMinutes
-      // ✅ FIX 3 : expiresIn était "15MIN" (invalide pour jsonwebtoken), maintenant "1h"
-      const token: string = sign(
-        {
-          userId: user.id,
-          email: user.email,
-          nom: user.nom,
-          role: user.role,
-          idProfession: user.idProfession,
-          idEntreprise: user.profession.entreprise.id,
-          created_at: initializingTokenDate,
-          expires_at: addHours(initializingTokenDate, JWT_EXPIRES_TIME_HOURS)
-        },
-        JWT_SECRET,
-        {
-          noTimestamp: false,
-          expiresIn: "1h" // ✅ chaîne valide pour jsonwebtoken
-        }
-      );
+    const now = new Date();
+    const token: string = sign(
+      {
+        userId: user.id,
+        email: user.email,
+        nom: user.nom,
+        role: user.role,
+        idProfession: user.idProfession,
+        idEntreprise: user.profession?.entreprise?.id ?? null,
+        created_at: now,
+        expires_at: addHours(now, JWT_EXPIRES_TIME_HOURS),
+      },
+      JWT_SECRET,
+      { noTimestamp: false, expiresIn: "1h" }
+    );
 
-      await AuthenticationTracker.logLogin(user.id, req);
+    await AuthenticationTracker.logLogin(user.id, req);
 
-      console.log({
-        success: true,
-        data: {
-          token,
-          user: {
-            id: user.id,
-            nom: user.nom,
-            email: user.email,
-            role: user.role,
-            profession: {
-              entreprise: user.profession.entreprise,
-              poste: user.profession.poste,
-              reference: user.profession.reference
-            }
-          },
-          subscribed: !abonnement ? false : true
-        }
-      })
-
-      return {
-        success: true,
-        data: {
-          token,
-          user: {
-            id: user.id,
-            nom: user.nom,
-            email: user.email,
-            role: user.role,
-            profession: {
-              entreprise: user.profession.entreprise,
-              poste: user.profession.poste,
-              reference: user.profession.reference
-            }
-          },
-          subscribed: !abonnement ? false : true
-        }
+    let prof = user.profession
+      ? {
+        entreprise: user.profession.entreprise,
+        poste: user.profession.poste,
+        reference: user.profession.reference,
       }
-    } else {
-      return {
-        success: false,
-        message: "Mot de passe incorect."
-      };
-    }
+      : null
+    return {
+      success: true,
+      data: {
+        token,
+        user: {
+          id: user.id,
+          nom: user.nom,
+          email: user.email,
+          role: user.role,
+          profession: prof!,
+        },
+        subscribed: !!abonnement,
+      },
+    };
   }
+
+  // ── REGISTER ──────────────────────────────────────────────────────────────
+
+  /**
+   * Inscription en deux modes :
+   *
+   * MODE SIMPLE   (infoperso = false | undefined)
+   *   → Crée l'utilisateur avec nom + email + mdp + role uniquement.
+   *   → Un matricule anonyme est généré automatiquement.
+   *   → IRSA créé si irsabool = true && montantIrsa fourni.
+   *
+   * MODE COMPLET  (infoperso = true)
+   *   → Valide et rattache une Profession existante (idProfession requis).
+   *   → Renseigne cin, sexe, situation, dateEmbauche, enfants, salaire.
+   *   → CNAPS créé si cnapsbool = true && montants fournis.
+   *   → IRSA créé si irsabool  = true && montantIrsa fourni.
+   */
+  static async register(data: RegisterPayload): Promise<ResponseUser> {
+    const {
+      nom, email, password,
+      role = "USER",
+      infoperso,
+      cnapsbool = false,
+      irsabool = false,
+      idProfession,
+      sexe, cin, dateEmbauche,
+      situation, enfants = 0, salaire,
+      numCnaps, montantPersonnel, montantEntreprise,
+      montantIrsa,
+    } = data;
+
+    // ── 1. Vérification email unique ──────────────────────────────────────
+    const existing = await prisma.utilisateur.findUnique({ where: { email } });
+    if (existing) {
+      return { success: false, message: "Un compte existe déjà pour cet email." };
+    }
+
+    // ── 2. Vérification CIN unique (si fourni) ────────────────────────────
+    if (cin) {
+      const existingByCin = await prisma.utilisateur.findFirst({ where: { cin } });
+      if (existingByCin) {
+        return { success: false, message: "Ce numéro CIN est déjà associé à un compte." };
+      }
+    }
+
+    const hashedPassword = await hash(password, 12);
+
+    // ════════════════════════════════════════════════════════════════════
+    // MODE COMPLET — infoperso = true
+    // ════════════════════════════════════════════════════════════════════
+    if (infoperso) {
+      // idProfession requis en mode complet
+      if (!idProfession) {
+        return { success: false, message: "La profession est requise lorsque les données personnelles sont activées." };
+      }
+
+      const profession = await prisma.profession.findUnique({ where: { id: idProfession } });
+      if (!profession) {
+        return { success: false, message: "Profession introuvable." };
+      }
+
+      const matricule = buildMatricule(profession.poste, profession.idEntreprise);
+
+      const newUser = await prisma.utilisateur.create({
+        data: {
+          nom,
+          email,
+          mdp: hashedPassword,
+          role,
+          matricule,
+          infoPersoEnable: true,
+          idProfession: profession.id,
+          // Champs personnels — tous optionnels côté schéma (?)
+          cin: cin ?? null,
+          sexe: sexe ?? null,
+          situation: situation ?? null,
+          dateEmbauche: dateEmbauche ? new Date(dateEmbauche) : null,
+          enfants,
+          salaire: salaire ?? null,
+          boolcnaps: cnapsbool,
+          irsabool,
+        },
+      });
+
+      // CNAPS — optionnel même en mode complet
+      if (cnapsbool && numCnaps && montantPersonnel && montantEntreprise) {
+        await CnapsController.add({
+          idPoste: idProfession,
+          idUser: newUser.id,
+          numberCnaps: numCnaps,
+          idEntreprise: profession.idEntreprise,
+          montantPersonnel,
+          montantEntreprise,
+        });
+      }
+
+      // IRSA — optionnel même en mode complet
+      if (irsabool && montantIrsa) {
+        await prisma.irsa.create({
+          data: { idUser: newUser.id, montant: montantIrsa },
+        });
+      }
+
+      await saveActivity({
+        idUser: newUser.id,
+        action: JSON.stringify({ type: "Inscription (mode complet)", data: { id: newUser.id, email } }),
+      });
+
+      return { success: true, data: newUser };
+    }
+
+    // ════════════════════════════════════════════════════════════════════
+    // MODE SIMPLE — infoperso = false
+    // ════════════════════════════════════════════════════════════════════
+    const matricule = buildAnonymousMatricule();
+
+    const newUser = await prisma.utilisateur.create({
+      data: {
+        nom,
+        email,
+        mdp: hashedPassword,
+        role,
+        matricule,
+        infoPersoEnable: false,
+        boolcnaps: cnapsbool,
+        irsabool,
+      },
+    });
+
+    // IRSA — optionnel en mode simple aussi
+    if (irsabool && montantIrsa) {
+      await prisma.irsa.create({
+        data: { idUser: newUser.id, montant: montantIrsa },
+      });
+    }
+
+    await saveActivity({
+      idUser: newUser.id,
+      action: JSON.stringify({ type: "Inscription (mode simple)", data: { id: newUser.id, email } }),
+    });
+
+    return { success: true, data: newUser };
+  }
+
+  // ── VERIFY TOKEN ──────────────────────────────────────────────────────────
 
   static async verifyToken(token: string): Promise<string> {
     try {
       const decoded = verify(token, JWT_SECRET, { ignoreExpiration: true });
 
-      const tokenData: {
-        userId: number,
-        email: string,
-        nom: string,
-        role: string,
-        idProfession: number,
-        idEntreprise: number,
-        iat: number,
-        exp: number,
-        created_at: Date,
-        expires_at: Date
-      } = decoded as any;
+      const tokenData = decoded as {
+        userId: number; email: string; nom: string; role: string;
+        idProfession: number; idEntreprise: number;
+        iat: number; exp: number; created_at: Date; expires_at: Date;
+      };
 
-      /**
-       * Si le token est expiré, on renouvelle pour 1h supplémentaire
-       */
       if (isAfter(new Date(), new Date(tokenData.expires_at))) {
-        console.log("Token expiré → renouvellement.");
         const { userId, email, nom, role, idProfession, idEntreprise } = tokenData;
-        const newCreatedAt = new Date();
-
-        // ✅ FIX 4 : renouvellement aussi sur 1h
-        const newExpiresAt = addHours(newCreatedAt, JWT_EXPIRES_TIME_HOURS);
-        const newToken: string = sign(
-          {
-            userId,
-            email,
-            nom,
-            role,
-            idProfession,
-            idEntreprise,
-            created_at: newCreatedAt,
-            expires_at: newExpiresAt
-          },
+        const now = new Date();
+        return sign(
+          { userId, email, nom, role, idProfession, idEntreprise, created_at: now, expires_at: addHours(now, JWT_EXPIRES_TIME_HOURS) },
           JWT_SECRET,
-          {
-            noTimestamp: false,
-            expiresIn: '1h' // ✅ cohérent avec le login
-          }
+          { noTimestamp: false, expiresIn: "1h" }
         );
-        return newToken;
       }
 
       return token;
-    } catch (error: any) {
-      console.log(error)
+    } catch (error) {
       throw new Error("Token invalide ou expiré");
     }
   }
 
-  static async register(data: {
-    nom: string;
-    email: string;
-    password: string;
-    idProfession: number;
-    role: "ADMIN" | "USER";
-    sexe: "HOMME" | "FEMME";
-    cin: string;
-    dateEmbauche: Date;
-    situation: "CELIBATAIRE" | "MARIE";
-    enfants: number;
-    cnapsbool: boolean;
-    numCnaps?: string;
-    montantPersonnel?: number;
-    montantEntreprise?: number;
-    irsabool: boolean;
-    montantIrsa: number;
-    salaire: number
-  }): Promise<ResponseUser> {
-    const { cnapsbool, nom, email, password, idProfession, role, cin, sexe, dateEmbauche, situation, enfants = 0, numCnaps, montantPersonnel, montantEntreprise, irsabool, montantIrsa, salaire } = data;
-
-    const existingUser = await prisma.utilisateur.findUnique({
-      where: { email }
-    });
-
-    if (existingUser) {
-      return {
-        success: false,
-        message: "Cet email est déjà utilisé"
-      }
-    }
-
-    const existingUserByCIN = await prisma.utilisateur.findUnique({
-      where: { cin }
-    });
-
-    if (existingUserByCIN) {
-      return {
-        success: false,
-        message: "Assurez que votre CIN soit valide."
-      }
-    }
-
-    const profession = await prisma.profession.findUnique({ where: { id: idProfession } })
-
-    if (!profession) {
-      return {
-        success: false,
-        message: "Profession introuvable."
-      }
-    }
-
-    const hashedPassword = await hash(password, 12);
-    const matricule = `${profession.poste.toUpperCase().substring(0, 3)}${(Math.random() * 1000).toFixed(0)}E${profession.idEntreprise}`
-
-    let newUser
-    if (cnapsbool && montantEntreprise && montantPersonnel) {
-      newUser = await prisma.utilisateur.create({
-        data: {
-          nom,
-          email,
-          mdp: hashedPassword,
-          idProfession,
-          role,
-          matricule,
-          cin,
-          sexe,
-          situation,
-          dateEmbauche: new Date(dateEmbauche),
-          enfants,
-          boolcnaps: cnapsbool,
-          numeroCnaps: numCnaps!,
-          irsabool, 
-          salaire
-        },
-        include: {
-          profession: true
-        }
-      });
-
-      await CnapsController.add({ idPoste: idProfession, idUser: newUser.id, numberCnaps: numCnaps!, idEntreprise: profession.idEntreprise, montantPersonnel, montantEntreprise })
-
-      return {
-        success: true,
-        data: newUser
-      };
-    }
-
-    newUser = await prisma.utilisateur.create({
-      data: {
-        nom,
-        email,
-        mdp: hashedPassword,
-        idProfession,
-        role,
-        matricule,
-        cin,
-        sexe,
-        situation,
-        dateEmbauche: new Date(dateEmbauche),
-        enfants,
-        boolcnaps: cnapsbool,
-        irsabool,
-        salaire
-      },
-      include: {
-        profession: true
-      }
-    });
-
-    if (irsabool && montantIrsa) {
-      await prisma.irsa.create({
-        data: {
-          idUser: newUser.id,
-          montant: montantIrsa
-        }
-      })
-    }
-
-    return {
-      success: true,
-      data: newUser
-    };
-  }
+  // ── HELPERS ───────────────────────────────────────────────────────────────
 
   static extractTokenFromHeader(authHeader: string | undefined): string {
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -319,29 +338,30 @@ export default class AuthController {
     return authHeader.substring(7);
   }
 
+  // ── LOGOUT ────────────────────────────────────────────────────────────────
+
   static async logout(user: CurrentUser) {
-    await AuthenticationTracker.logLogout(user.userId!)
+    await AuthenticationTracker.logLogout(user.userId!);
     await prisma.blackListedTokens.create({
-      data: {
-        token: user.token,
-        expired: addDays(new Date(), 2)
-      }
-    })
-    return {
-      success: true,
-      message: "Déconnexion réussie"
-    };
+      data: { token: user.token, expired: addDays(new Date(), 2) },
+    });
+    return { success: true, message: "Déconnexion réussie." };
   }
 
+  // ── MOT DE PASSE OUBLIÉ ───────────────────────────────────────────────────
+
   private static generateResetCode(): string {
-    const randomBytes = crypto.randomBytes(3);
-    const randomNumber = randomBytes.readUIntBE(0, 3);
-    return (randomNumber % 1000000).toString().padStart(6, '0');
+    const bytes = crypto.randomBytes(3);
+    return (bytes.readUIntBE(0, 3) % 1_000_000).toString().padStart(6, "0");
   }
 
   static async forgotPassword(email: string): Promise<any> {
-    const user = await prisma.utilisateur.findUnique({ where: { email }, include: { profession: true } });
+    const user = await prisma.utilisateur.findUnique({
+      where: { email },
+      include: { profession: true },
+    });
 
+    // Réponse volontairement générique pour ne pas révéler l'existence du compte
     if (!user) {
       return { message: "Si l'adresse existe, un e-mail a été envoyé." };
     }
@@ -349,73 +369,48 @@ export default class AuthController {
     await prisma.passwordReset.deleteMany({ where: { email } });
 
     const code = this.generateResetCode();
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-
     await prisma.passwordReset.create({
-      data: {
-        email,
-        code,
-        expiresAt,
-      },
+      data: { email, code, expiresAt: new Date(Date.now() + 15 * 60 * 1000) },
     });
 
-    const mailSending = await sendPasswordResetEmail(email, code, user.profession.idEntreprise);
+    const mailResult = await sendPasswordResetEmail(
+      email,
+      code,
+      user.profession?.idEntreprise ?? 0
+    );
 
-    await saveActivity({
-      idUser: user.id,
-      action: "Demande de changement de mot de passe"
-    })
+    await saveActivity({ idUser: user.id, action: "Demande de réinitialisation de mot de passe" });
 
-    return mailSending
+    return mailResult;
   }
 
-  static async resetPassword(data: resetPassword): Promise<{ success: boolean, message: string }> {
-    const { newPassword, code, email } = data
+  // ── RESET MOT DE PASSE ────────────────────────────────────────────────────
+
+  static async resetPassword(data: ResetPassword): Promise<{ success: boolean; message: string }> {
+    const { newPassword, code, email } = data;
 
     const user = await prisma.utilisateur.findUnique({ where: { email } });
-
-    if (!user) {
-      return { success: false, message: "Utilisateur introuvable." }
-    }
+    if (!user) return { success: false, message: "Utilisateur introuvable." };
 
     if (newPassword.length < 6) {
-      return { success: false, message: "Le mot de passe doit contenir au moins 6 caractères." }
+      return { success: false, message: "Le mot de passe doit contenir au moins 6 caractères." };
     }
 
-    const resetRequest = await prisma.passwordReset.findUnique({
-      where: { code },
-    });
-
-    if (!resetRequest) {
-      return { success: false, message: "Code de récupération invalide." }
-    }
-
-    if (resetRequest.used) {
-      return { success: false, message: "Ce code a déjà été utilisé." }
-    }
-
+    const resetRequest = await prisma.passwordReset.findUnique({ where: { code } });
+    if (!resetRequest) return { success: false, message: "Code de récupération invalide." };
+    if (resetRequest.used) return { success: false, message: "Ce code a déjà été utilisé." };
     if (new Date() > resetRequest.expiresAt) {
-      return { success: false, message: "Ce code a expiré. Veuillez demander une nouvelle réinitialisation." }
+      return { success: false, message: "Ce code a expiré. Veuillez en demander un nouveau." };
     }
 
-    const updatedUser = prisma.utilisateur.update({
+    const updated = await prisma.utilisateur.update({
       where: { email: resetRequest.email },
-      data: {
-        mdp: await hash(newPassword, 12),
-      },
+      data: { mdp: await hash(newPassword, 12) },
     });
 
-    await prisma.passwordReset.update({
-      where: { code },
-      data: { used: true },
-    });
-
-    await AuthenticationTracker.logLogout((await updatedUser).id);
-
-    await saveActivity({
-      idUser: user.id,
-      action: "Changement de mot de passe"
-    })
+    await prisma.passwordReset.update({ where: { code }, data: { used: true } });
+    await AuthenticationTracker.logLogout(updated.id);
+    await saveActivity({ idUser: user.id, action: "Changement de mot de passe" });
 
     return { success: true, message: "Mot de passe réinitialisé avec succès !" };
   }

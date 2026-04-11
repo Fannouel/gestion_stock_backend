@@ -295,20 +295,21 @@ export interface DemandeComptePost {
     nomEntreprise: string;
     emailEntreprise: string;
     activite: string;
-
-    // Profession du gérant
-    posteGerant: string;
-    salaireGerant: number;
-
+    
     // Profil du gérant
     nomGerant: string;
     emailGerant: string;
-    sexe: 'HOMME' | 'FEMME';
-    situation: 'CELIBATAIRE' | 'MARIE' | 'DIVORCE' | 'VEUF';
-    dateEmbauche: Date;
-    enfants?: number;
-    cin: string;
     mdp: string;
+
+    //Infos personnelles
+    infoperso:boolean;
+    posteGerant?: string;
+    salaireGerant?: number;
+    sexe?: 'HOMME' | 'FEMME';
+    situation?: 'CELIBATAIRE' | 'MARIE' | 'DIVORCE' | 'VEUF';
+    dateEmbauche?: Date;
+    enfants?: number;
+    cin?: string;
 
     // CNAPS (optionnel)
     activationCnaps?: boolean;

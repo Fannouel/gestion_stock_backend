@@ -7,6 +7,7 @@ import type {
 import { sendAccountCreatedMail, sendDemandeRejeteeMail } from '../../utils/Mail/Mailer.ts';
 import AuthController from '../Auth/AuthController.ts';
 import EntrepriseController from './EntrepriseController.ts';
+import bcrypt from "bcrypt"
 
 const prisma = new PrismaClient();
 
@@ -19,7 +20,8 @@ function generateReference(): string {
 }
 
 // ─── 1. Soumettre une demande (public) ──────────────────────
-export async function soumettreDemandeCompte(data: DemandeComptePost):Promise<{ success: boolean; data?: DemandeCompte; message?: string }> {
+// ─── 1. Soumettre une demande (public) ──────────────────────
+export async function soumettreDemandeCompte(data: DemandeComptePost): Promise<{ success: boolean; data?: DemandeCompte; message?: string }> {
     // Vérification : pas de doublon sur emailEntreprise ou emailGerant en attente
     const existante = await prisma.demandeCompte.findFirst({
         where: {
@@ -35,32 +37,58 @@ export async function soumettreDemandeCompte(data: DemandeComptePost):Promise<{ 
         return {
             success: false,
             message: 'Une demande est déjà en cours pour cet email. Référence : ' + existante.reference
-        }
+        };
     }
 
-    console.log(data)
+    console.log(data);
+    
+    // Construction de l'objet data de base
+    const createData: any = {
+        reference: generateReference(),
+        nomEntreprise: data.nomEntreprise,
+        emailEntreprise: data.emailEntreprise,
+        activite: data.activite,
+        nomGerant: data.nomGerant,
+        emailGerant: data.emailGerant,
+        infoperso: data.infoperso ?? false,
+    };
+
+    // Si infoperso est true, ajouter tous les champs supplémentaires
+    if (data.infoperso) {
+        createData.posteGerant = data.posteGerant;
+        createData.salaireGerant = Number(data.salaireGerant);
+        createData.sexe = data.sexe as any;
+        createData.situation = data.situation as any;
+        createData.dateEmbauche = new Date(data.dateEmbauche!);
+        createData.enfants = Number(data.enfants) ?? 0;
+
+        const existedCIN = await prisma.utilisateur.findFirst({where:{cin:data.cin!}})
+        if(!existedCIN){
+            createData.cin = data.cin;
+        }else{
+            return {
+                success: false,
+                message: "Veuillez CIN que vous avez saisi."
+            }
+        }
+
+    }
+    
+    if(data.activationCnaps){
+        createData.activationCnaps = data.activationCnaps ?? false;
+        createData.numCnaps = data.numCnaps ?? null;
+        createData.montantPersonnel = data.montantPersonnel ? Number(data.montantPersonnel) : null;
+        createData.montantEntreprise = data.montantEntreprise ? Number(data.montantEntreprise) : null;
+    }
+    
+    if(data.activationIRSA){
+        createData.activationIRSA = data.activationIRSA ?? false;
+        createData.montantIrsa = data.montantIrsa ? Number(data.montantIrsa) : null;    
+    }
+    // Si infoperso est false, ne pas inclure ces champs
+    // Ils resteront null/undefined et la base de données mettra null par défaut
     const demande = await prisma.demandeCompte.create({
-        data: {
-            reference: generateReference(),
-            nomEntreprise: data.nomEntreprise,
-            emailEntreprise: data.emailEntreprise,
-            activite: data.activite,
-            posteGerant: data.posteGerant,
-            salaireGerant: Number(data.salaireGerant),
-            nomGerant: data.nomGerant,
-            emailGerant: data.emailGerant,
-            sexe: data.sexe as any,
-            situation: data.situation as any,
-            dateEmbauche: new Date(data.dateEmbauche),
-            enfants: Number(data.enfants) ?? 0,
-            cin: data.cin,
-            activationCnaps: data.activationCnaps ?? false,
-            numCnaps: data.numCnaps ?? null,
-            montantPersonnel: Number(data.montantPersonnel) ?? null, 
-            montantEntreprise: Number(data.montantEntreprise) ?? null,
-            activationIRSA: data.activationIRSA ?? false,
-            montantIrsa: Number(data.montantIrsa) ?? null,
-        },
+        data: createData,
     });
 
     return {
@@ -109,106 +137,190 @@ export async function traiterDemande(
     payload: TraiterDemandePayload,
     adminId: number
 ) {
-    const demande = await prisma.demandeCompte.findUnique({ where: { id } });
-    if (!demande) {
-        return {
-            success: false,
-            message: "Demande introuvable."
+    try {
+        // Récupération de la demande
+        const demande = await prisma.demandeCompte.findUnique({ where: { id } });
+        
+        if (!demande) {
+            throw new Error("Demande introuvable.");
         }
-    };
 
-    if (demande.statut === 'APPROUVE' || demande.statut === 'REJETE') {
-        return {
-            success: false,
-            message: "Cette demande a déjà été traitée."
+        // Vérification si déjà traitée définitivement
+        if (demande.statut === 'APPROUVE' || demande.statut === 'REJETE') {
+            throw new Error("Cette demande a déjà été traitée définitivement.");
         }
-    }
 
-    // ── Mise à jour du statut ─────────────────────────────────
-    const updated = await prisma.demandeCompte.update({
-        where: { id },
-        data: {
-            statut: payload.statut as StatutDemande,
-            motifRejet: payload.motifRejet ?? null,
-            noteInterne: payload.noteInterne ?? null,
-            traiteParId: adminId,
-            traiteLe: payload.statut !== 'EN_COURS' ? new Date() : null,
-        },
-    });
+        // Si on passe à EN_COURS, simple mise à jour
+        if (payload.statut === 'EN_COURS') {
+            const updated = await prisma.demandeCompte.update({
+                where: { id },
+                data: {
+                    statut: payload.statut,
+                    noteInterne: payload.noteInterne ?? null,
+                    traiteParId: adminId,
+                },
+            });
+            return updated;
+        }
 
-    // ── Si APPROUVE : créer le compte et envoyer le mail ─────
-    if (payload.statut === 'APPROUVE') {
+        // Pour APPROUVE ou REJETE, on utilise une transaction
+        const result = await prisma.$transaction(async (tx) => {
+            // 1. Mettre à jour la demande
+            const updatedDemande = await tx.demandeCompte.update({
+                where: { id },
+                data: {
+                    statut: payload.statut,
+                    motifRejet: payload.motifRejet ?? null,
+                    noteInterne: payload.noteInterne ?? null,
+                    traiteParId: adminId,
+                    traiteLe: new Date(),
+                },
+            });
 
-        const existingCompany = await prisma.entreprise.findUnique({
-            where: { email: demande.emailEntreprise }
-        });
+            // 2. Si APPROUVE : créer le compte et tout ce qui va avec
+            if (payload.statut === 'APPROUVE') {
+                // Vérifier si l'email entreprise existe déjà
+                const existingCompany = await tx.entreprise.findUnique({
+                    where: { email: demande.emailEntreprise }
+                });
 
-        if (existingCompany) {
-            return {
-                success: false,
-                message: "Email déjà existant."
+                if (existingCompany) {
+                    throw new Error("Un compte entreprise existe déjà avec cet email.");
+                }
+
+                // Vérifier si l'email gérant existe déjà
+                const existingAdmin = await tx.utilisateur.findUnique({
+                    where: { email: demande.emailGerant }
+                });
+
+                if (existingAdmin) {
+                    throw new Error("Un compte utilisateur existe déjà avec cet email.");
+                }
+
+                // Créer l'entreprise et son compte
+                const ref = `ENT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+                const entreprise = await tx.entreprise.create({
+                    data: {
+                        email: demande.emailEntreprise,
+                        nom: demande.nomEntreprise,
+                        activite: demande.activite,
+                        ref,
+                        idCompte: 0
+                    }
+                });
+                
+                const compteEntreprise = await prisma.compte.create({
+                    data: {
+                        idEntreprise: entreprise.id,
+                        montant: 0
+                    }
+                });
+                
+                await prisma.entreprise.update({
+                    data: { idCompte: compteEntreprise.id },
+                    where: { id: entreprise.id }
+                });
+                
+                // Créer la profession (avec ou sans posteGerant)
+                const professionRef = `TR-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+                const profession = await tx.profession.create({
+                    data: {
+                        poste: demande.posteGerant ?? "Gérant", // Valeur par défaut si null
+                        idEntreprise: entreprise.id,
+                        reference: professionRef
+                    }
+                });
+
+                // Créer le compte admin avec des valeurs par défaut si infoperso est false
+                const hashedPassword = await bcrypt.hash(payload.passwordTemporaire!, 10);
+                
+                const adminUserData: any = {
+                    nom: demande.nomGerant,
+                    email: demande.emailGerant,
+                    password: hashedPassword,
+                    idProfession: profession.id,
+                    role: "ADMIN",
+                    isActive: true,
+                    mustChangePassword: true,
+                };
+
+                // Ajouter les champs optionnels seulement s'ils existent (quand infoperso est true)
+                if (demande.infoperso) {
+                    adminUserData.sexe = demande.sexe;
+                    adminUserData.situation = demande.situation;
+                    adminUserData.dateEmbauche = demande.dateEmbauche;
+                    adminUserData.enfants = demande.enfants ?? 0;
+                    adminUserData.cin = demande.cin;
+                    adminUserData.salaire = demande.salaireGerant;
+                } else {
+                    // Valeurs par défaut quand infoperso est false
+                    adminUserData.enfants = 0;
+                    adminUserData.salaire = null;
+                }
+                
+                const adminUser = await tx.utilisateur.create({
+                    data: adminUserData
+                });
+
+                // Gérer CNAPS si activé ET que infoperso est true
+                if (demande.infoperso && demande.activationCnaps && demande.montantPersonnel && demande.montantEntreprise) {
+                    await tx.cnaps.create({
+                        data: {
+                            idUser: adminUser.id,
+                            numeroCnaps: demande.numCnaps!,
+                            montantEmploye: demande.montantPersonnel,
+                            montantEmployeur: demande.montantEntreprise,
+                        }
+                    });
+                }
+
+                // Gérer IRSA si activé ET que infoperso est true
+                if (demande.infoperso && demande.activationIRSA && demande.montantIrsa) {
+                    await tx.irsa.create({
+                        data: {
+                            idUser: adminUser.id,
+                            montant: demande.montantIrsa,
+                        }
+                    });
+                }
+
+                // Envoi de l'email (asynchrone)
+                sendAccountCreatedMail({
+                    to: demande.emailGerant,
+                    nom: demande.nomGerant,
+                    nomEntreprise: demande.nomEntreprise,
+                    emailConnexion: demande.emailGerant,
+                    passwordTemporaire: payload.passwordTemporaire!,
+                    reference: demande.reference,
+                }).catch(error => {
+                    console.log("Erreur envoi email confirmation:", error);
+                });
             }
-        }
 
-        const ref = `ENT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-
-        const entreprise = await EntrepriseController.add({
-            email: demande.emailEntreprise,
-            nom: demande.nomEntreprise,
-            activite: demande.activite,
-            ref
-        });
-
-        const reference = `TR-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-        const profession = await prisma.profession.create({
-            data: {
-                poste: demande.posteGerant,
-                idEntreprise: entreprise.data!.id,
-                reference
+            // 3. Si REJETE : envoyer l'email de rejet
+            if (payload.statut === 'REJETE') {
+                if (!payload.motifRejet) {
+                    throw new Error("Le motif de rejet est obligatoire.");
+                }
+                
+                // Envoi de l'email (asynchrone)
+                sendDemandeRejeteeMail({
+                    to: demande.emailGerant,
+                    nom: demande.nomGerant,
+                    nomEntreprise: demande.nomEntreprise,
+                    motif: payload.motifRejet,
+                    reference: demande.reference,
+                }).catch(error => {
+                    console.error("Erreur envoi email rejet:", error);
+                });
             }
-        })
 
-        const clientAdminAccount = await AuthController.register({
-            nom: demande.nomGerant,
-            email: demande.emailGerant,
-            password: payload.passwordTemporaire!, // mot de passe temporaire
-            sexe: demande.sexe,
-            situation: demande.situation,
-            dateEmbauche: demande.dateEmbauche,
-            enfants: demande.enfants,
-            cin: demande.cin,
-            idProfession: profession.id,
-            cnapsbool: demande.activationCnaps,
-            numCnaps: demande.numCnaps!,
-            montantPersonnel: demande.montantPersonnel!,
-            montantEntreprise: demande.montantEntreprise!,
-            irsabool: demande.activationIRSA,
-            montantIrsa: demande.montantIrsa!,
-            role: "ADMIN",
-            salaire: demande.salaireGerant
-        })
-
-        // Envoi du mail de confirmation
-        await sendAccountCreatedMail({
-            to: demande.emailGerant,
-            nom: demande.nomGerant,
-            nomEntreprise: demande.nomEntreprise,
-            emailConnexion: demande.emailGerant,
-            passwordTemporaire: payload.passwordTemporaire!,
-            reference: demande.reference,
+            return updatedDemande;
         });
-    }
 
-    // ── Si REJETE : envoyer le mail de rejet ─────────────────
-    if (payload.statut === 'REJETE') {
-        await sendDemandeRejeteeMail({
-            to: demande.emailGerant,
-            nom: demande.nomGerant,
-            nomEntreprise: demande.nomEntreprise,
-            motif: payload.motifRejet!,
-            reference: demande.reference,
-        });
+        return result;
+        
+    } catch (error: any) {
+        throw new Error(error.message);
     }
-
-    return updated;
 }

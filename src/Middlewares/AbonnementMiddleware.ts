@@ -175,16 +175,23 @@ export async function garanteeUsersSubscriptionAcceptedNumber(
   next: NextFunction
 ) {
 
-  const {idProfession} = req.body
-  const profession = await prisma.profession.findUnique({where:{id:idProfession},select:{idEntreprise:true}})
+  const idUser = req.currentUser?.userId
+  const user = await prisma.utilisateur.findUnique({where:{id: idUser!}, include:{profession:true}})
+  if(!user){
+    return res.status(403).send({
+      success: false,
+      message: "Vérifier les informations sur l'utilisateur."
+    })
+  }
+  const profession = await prisma.profession.findUnique({where:{id:user.profession?.id!},select:{idEntreprise:true}})
   if(!profession){
     return res.status(403).send({
       success: false,
       message: "Vérifier les informations sur la profession de l'utilisateur."
     })
   }
-  
-  const idEntreprise = profession.idEntreprise
+
+  const idEntreprise = user.profession?.idEntreprise!
 
   if (idEntreprise) {
 

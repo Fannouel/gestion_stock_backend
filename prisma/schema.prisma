@@ -241,32 +241,33 @@ model Abonnement {
 }
 
 model Utilisateur {
-  id           Int       @id @default(autoincrement())
-  nom          String
-  email        String    @unique
-  matricule    String    @unique
-  cin          String    @unique
-  sexe         Sexe
-  situation    Situation
-  enfants      Int       @default(0)
-  mdp          String
-  role         Role
-  avatar       String    @default("http://localhost:9000/images/avatar.png")
-  idProfession Int
-  boolcnaps    Boolean   @default(false)
-  numeroCnaps  String?   @unique
-  dateEmbauche DateTime
-  irsabool     Boolean   @default(false)
-  actif        Boolean   @default(true)
-  salaire      Float
+  id              Int        @id @default(autoincrement())
+  nom             String
+  email           String     @unique
+  matricule       String     @unique
+  infoPersoEnable Boolean    @default(false)
+  cin             String?
+  sexe            Sexe?
+  situation       Situation?
+  enfants         Int        @default(0)
+  mdp             String
+  role            Role
+  avatar          String?    @default("http://localhost:9000/images/avatar.png")
+  idProfession    Int?
+  boolcnaps       Boolean    @default(false)
+  idCnaps         Int?
+  dateEmbauche    DateTime?
+  irsabool        Boolean    @default(false)
+  actif           Boolean    @default(true)
+  salaire         Float?
 
-  profession       Profession         @relation(fields: [idProfession], references: [id])
+  profession       Profession?        @relation(fields: [idProfession], references: [id])
   pointages        Pointage[]
   activities       Activities[]
   authentications  Authentications[]
   conges           Conge[]
   suiviFormations  SuiviFormation[]
-  cnaps            Cnaps[]
+  cnaps            Cnaps?
   UserNotification UserNotification[]
   Irsa             Irsa?
 
@@ -309,18 +310,19 @@ model Client {
   @@map("clients")
 }
 
-model Unite{
-  id  Int   @id @default(autoincrement())
-  nom_unite String
-  symbol  String
-  type  String
-  base_unit String
+model Unite {
+  id                Int    @id @default(autoincrement())
+  nom_unite         String
+  symbol            String
+  type              String
+  base_unit         String
   valeur_conversion Float
 
-  isGlobal  Boolean @default(false)
-  idEntreprise  Int?
+  isGlobal     Boolean @default(false)
+  idEntreprise Int?
 
   produits Produit[]
+
   @@map("unite")
 }
 
@@ -345,7 +347,7 @@ model Produit {
   transactions Transaction[]
   commandes    Commande[]
   Stock        Stock[]
-  unite        Unite        @relation(fields: [idUnite],references: [id])
+  unite        Unite         @relation(fields: [idUnite], references: [id])
 
   @@map("produits")
 }
@@ -375,7 +377,7 @@ model Stock {
   // ── Péremption ─────────────────────────────────────────────────────────────
   // Calculé à la création : dateDepot + produit.dureePeremption (en jours)
   // NULL si le produit n'est pas péremptible
-  datePeremption   DateTime? // @map("datePeremption")
+  datePeremption DateTime? // @map("datePeremption")
 
   // Drapeaux anti-spam : remis à false à chaque réapprovisionnement
   alertePeremption Boolean @default(false) // notification "péremption proche" déjà envoyée
@@ -431,16 +433,16 @@ model Facture {
 }
 
 model Transaction {
-  id           Int             @id @default(autoincrement())
-  type         TransactionType
-  quantite     Int
-  quantiteSaisie  Int
-  idUnite      Int
-  prixUnitaire Int // prix au moment de la transaction
-  date         DateTime        @default(now())
-  produitId    Int
-  ref          String          @unique
-  transport    Int?            @default(0)
+  id             Int             @id @default(autoincrement())
+  type           TransactionType
+  quantite       Int
+  quantiteSaisie Float
+  idUnite        Int
+  prixUnitaire   Int // prix au moment de la transaction
+  date           DateTime        @default(now())
+  produitId      Int
+  ref            String          @unique
+  transport      Int?            @default(0)
 
   // Relations
   produit Produit @relation(fields: [produitId], references: [id])
@@ -733,18 +735,19 @@ model DemandeCompte {
   emailEntreprise String
   activite        String
 
-  // Données profession du gérant
-  posteGerant   String // ex: "Directeur Général"
-  salaireGerant Int // en Ariary
-
   // Données profil du gérant (futur ADMIN)
   nomGerant    String
   emailGerant  String
-  sexe         Sexe
-  situation    Situation
-  dateEmbauche DateTime
+
+  //Validation envoi information personnelles (optionnelle)
+  infoperso    Boolean   @default(false)
+  sexe         Sexe?
+  situation    Situation?
+  dateEmbauche DateTime?
   enfants      Int       @default(0)
-  cin          String
+  cin          String?
+  posteGerant   String? // ex: "Directeur Général"
+  salaireGerant Int? // en Ariary
 
   // CNAPS (optionnel)
   activationCnaps   Boolean @default(false)
