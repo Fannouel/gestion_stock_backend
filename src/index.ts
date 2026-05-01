@@ -98,14 +98,6 @@ const socketConfig = {
 const io = socketManager.initialize(server, socketConfig);
 setupSocketHandlers(io);
 
-prisma.$connect()
-  .then(() => {
-    console.log('✅ DB connected');
-  })
-  .catch((error) => {
-    console.error('❌ DB connection failed', error);
-  });
-
 // // ── Tâches cron ───────────────────────────────────────────────────────────
 // startArchiveCleanupCron();
 // deleteExpiredBlacklistedToken();
@@ -114,15 +106,27 @@ prisma.$connect()
 // checkLowStockProducts();
 
 // ── Démarrage ─────────────────────────────────────────────────────────────
-server.listen(3000,'0.0.0.0', () => {
-  console.log('🚀 Serveur Express et Socket.IO démarré sur le port 3000');
-  console.log(`🌐 CORS autorisé pour : ${FRONTEND_URL}`);
+const startServer = async (): Promise<void> => {
+  try {
+    await prisma.$connect();
+    console.log('✅ DB connected');
+  } catch (error) {
+    console.error('❌ DB connection failed', error);
+    process.exit(1);
+  }
 
-  //Demarrage et centralisation des taches cron
-  setTimeout(() => {
-    initializeAllCronJobs();
-  }, 5000); 
-});
+  server.listen(3000, '0.0.0.0', () => {
+    console.log('🚀 Serveur Express et Socket.IO démarré sur le port 3000');
+    console.log(`🌐 CORS autorisé pour : ${FRONTEND_URL}`);
+
+    //Demarrage et centralisation des taches cron
+    setTimeout(() => {
+      initializeAllCronJobs();
+    }, 5000);
+  });
+};
+
+startServer();
 
 // ── Arrêt propre ───────────────────────────────────────────────────────────
 process.on('SIGTERM', () => {
