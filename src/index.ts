@@ -31,6 +31,7 @@ dotenv.config();
 
 // ── Origine frontend (une seule source de vérité) ──────────────────────────
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+const PORT = Number(process.env.PORT) || 3000;
 
 const app: Express = express();
 const corsOptions = {
@@ -115,8 +116,8 @@ const startServer = async (): Promise<void> => {
     process.exit(1);
   }
 
-  server.listen(3000, '0.0.0.0', () => {
-    console.log('🚀 Serveur Express et Socket.IO démarré sur le port 3000');
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`🚀 Serveur Express et Socket.IO démarré sur le port ${PORT}`);
     console.log(`🌐 CORS autorisé pour : ${FRONTEND_URL}`);
 
     //Demarrage et centralisation des taches cron
