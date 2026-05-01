@@ -6,10 +6,10 @@
   "type": "module",
   "scripts": {
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
-    "start": "npx nodemon src/index.ts",
+    "start": "npx nodemon --exec node --loader ts-node/esm src/index.ts",
     "build": "tsc",
-    "dev": "npx nodemon --exec npx ts-node src/index.ts",
-    "dev:debug": "npx nodemon --exec npx ts-node --inspect=0.0.0.0:9229 src/index.ts",
+    "dev": "npx nodemon --exec node --loader ts-node/esm src/index.ts",
+    "dev:debug": "npx nodemon --exec node --loader ts-node/esm --inspect=0.0.0.0:9229 src/index.ts",
     "prod": "nodemon dist/index.js"
   },
   "author": "",
@@ -58,6 +58,7 @@
     "@types/xlsx": "^0.0.35",
     "jest": "^30.2.0",
     "nodemon": "^3.1.10",
+    "ts-node": "^10.9.2",
     "ts-jest": "^29.4.5",
     "ts-node-dev": "^2.0.0",
     "typescript": "^5.9.3"
