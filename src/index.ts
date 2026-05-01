@@ -25,6 +25,7 @@ import crypto from 'crypto';
 import path from 'path';
 import adminAccountRouter from './router/admin/adminAccount.route.ts';
 import { initializeAllCronJobs } from './utils/tasks/cronTasks.ts';
+import { prisma } from './lib/prisma.ts';
 
 dotenv.config();
 
@@ -96,6 +97,14 @@ const socketConfig = {
 // ── Initialisation Socket.IO ───────────────────────────────────────────────
 const io = socketManager.initialize(server, socketConfig);
 setupSocketHandlers(io);
+
+prisma.$connect()
+  .then(() => {
+    console.log('✅ DB connected');
+  })
+  .catch((error) => {
+    console.error('❌ DB connection failed', error);
+  });
 
 // // ── Tâches cron ───────────────────────────────────────────────────────────
 // startArchiveCleanupCron();
