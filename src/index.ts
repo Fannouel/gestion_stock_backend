@@ -42,7 +42,9 @@ const corsOptions = {
     'http://127.0.0.1:5173',
     'http://127.0.0.1:5174',
     'http://localhost:8081',
-    'http://127.0.0.1:8081'
+    'http://127.0.0.1:8081',
+    'https://societesmartbusiness.com',
+    'https://www.societesmartbusiness.com'
   ],
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
   allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With'],
@@ -86,7 +88,7 @@ const server = http.createServer(app);
 // ── Config Socket.IO ───────────────────────────────────────────────────────
 const socketConfig = {
   cors: {
-    origin: FRONTEND_URL,     // ← même valeur, plus de '*'
+    origin: corsOptions.origin,     // ← même liste d'origines
     methods: ['GET', 'POST'],
     credentials: true,
   },
