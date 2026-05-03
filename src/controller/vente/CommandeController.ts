@@ -174,7 +174,8 @@ export default class CommandeController {
                 quantite,
                 prixUnitaire: produit.prixVente,
                 produitId: produit.id,
-                transport: produit.Stock[0] ? produit.Stock[0].quantite : 0
+                transport: produit.Stock[0] ? produit.Stock[0].quantite : 0,
+                idUnite: produit.idUnite
             },
                 user
             )
@@ -280,7 +281,7 @@ export default class CommandeController {
         const qte = commande!.quantite
         const pu = (produit!.prixVente === 0) ? produit!.prixAchat : produit!.prixVente
 
-        TransactionController.create({ produitId: produit!.id, type: "SORTIE", quantite: qte, prixUnitaire: pu }, user)
+        TransactionController.create({ produitId: produit!.id, type: "SORTIE", quantite: qte, prixUnitaire: pu, idUnite: produit!.idUnite }, user)
 
         const validatedCommand = await prisma.commande.update(
             {
@@ -329,6 +330,7 @@ export default class CommandeController {
                 type: "SORTIE",
                 quantite,
                 prixUnitaire,
+                idUnite: produit.idUnite,
             },
             user
         );

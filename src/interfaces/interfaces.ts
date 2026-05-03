@@ -199,6 +199,7 @@ export interface PostStock{
     idEntrepot:number;
     quantite:number;
     transport:number;
+    idUnite:number;
 }
 
 export interface TransactionCreateInput {

@@ -80,13 +80,20 @@ export class SyncController {
         }
     })
 
+    if (!user || !user.profession?.idEntreprise) {
+      return {
+        success: false,
+        message: "Utilisateur introuvable ou non rattaché à une entreprise."
+      } as Response;
+    }
+
     let CurrentUser:CurrentUser = {
-        userId:user?.id!,
-        role : user?.role!,
-        idEntreprise: user?.profession.idEntreprise!,
-        email: user?.email!,
+        userId: user.id,
+        role : user.role,
+        idEntreprise: user.profession.idEntreprise,
+        email: user.email,
         token: " ",
-        nom: user?.nom!
+        nom: user.nom
     }
 
     try {

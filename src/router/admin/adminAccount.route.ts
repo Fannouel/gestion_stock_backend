@@ -226,6 +226,7 @@ adminAccountRouter.post('/account/register', validateRegister, async (req:Reques
             nomGerant: demande.nom,
             emailGerant: demande.email,
             mdp: demande.password,
+            infoperso: req.body.owner?.infoperso ?? false,
             sexe: req.body.owner.sexe,
             situation: req.body.owner.situation,
             dateEmbauche: req.body.owner.dateEmbauche,

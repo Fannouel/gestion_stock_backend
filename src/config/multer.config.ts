@@ -41,6 +41,12 @@ const storage = multer.diskStorage({
 });
 
 // File filters
+export const generateFileName = (originalName: string): string => {
+  const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+  const ext = path.extname(originalName);
+  return `${uniqueSuffix}${ext}`;
+};
+
 const imageFilter = (req: Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
   const allowedMimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
   if (allowedMimes.includes(file.mimetype)) {

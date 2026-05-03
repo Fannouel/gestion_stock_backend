@@ -248,9 +248,10 @@ export default class ProfessionController{
                 let count = 0
                 let s = 0
                 profession.utilisateurs.forEach(u=>{
-                    salary += u.salaire
+                    const salaire = u.salaire ?? 0
+                    salary += salaire
                     count++
-                    s += u.salaire
+                    s += salaire
                 })
                 statsProfession.push({
                     poste:profession.poste,

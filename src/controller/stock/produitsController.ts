@@ -92,6 +92,7 @@ export class ProduitController {
                 idEntrepot: entrepotResult.data.id,
                 quantite: quantiteBase,
                 transport,
+                idUnite,
             });
 
             // 4. Synchroniser Produit.quantite
@@ -107,6 +108,8 @@ export class ProduitController {
                     produitId: newProduct.id,
                     type: "ENTREE",
                     quantite: quantiteBase,
+                    quantiteSaisie: quantite,
+                    idUnite,
                     date: new Date(),
                     ref: genRef,
                     prixUnitaire: prix,
@@ -206,7 +209,7 @@ export class ProduitController {
         }
 
         // 1. Stock
-        await StockController.add({ idProduit: produitId, idEntrepot, quantite: quantiteBase, transport });
+        await StockController.add({ idProduit: produitId, idEntrepot, quantite: quantiteBase, transport, idUnite: produit.idUnite });
 
         // 2. Produit.quantite
         const updatedProduit = await prisma.produit.update({
@@ -221,6 +224,8 @@ export class ProduitController {
                 produitId,
                 type: "ENTREE",
                 quantite:quantiteBase,
+                quantiteSaisie: quantite,
+                idUnite: idUniteEntree,
                 date: new Date(),
                 ref,
                 prixUnitaire: prixAchat,

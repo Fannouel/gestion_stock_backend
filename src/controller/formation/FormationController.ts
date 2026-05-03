@@ -121,7 +121,7 @@ export const getFollowedFormations = async (req: Request, res: Response): Promis
         statut: suivi.statut,
         progressionPourcent: suivi.progressionPourcent,
         tempsPasseSecondes: suivi.tempsPasseSecondes,
-        derniereLecon: suivi.derniereLecon,
+        derniereLeconId: suivi.derniereLeconId,
         dateDebut: suivi.dateDebut,
         dateCompletion: suivi.dateCompletion,
         certificatDelivre: suivi.certificatDelivre,
@@ -259,7 +259,7 @@ export const subscribeToFormation = async (idFormation: number, idUser: number):
         statut: 'NON_COMMENCE',
         progressionPourcent: 0,
         tempsPasseSecondes: 0,
-        derniereLecon: 0,
+        derniereLeconId: null,
         dateDebut: new Date()
       }
     });

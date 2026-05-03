@@ -37,7 +37,7 @@ export default class StockController {
   static async add(
     data: PostStock
   ): Promise<{ success: boolean; data?: Stock; message?: string }> {
-    const { idEntrepot, idProduit, quantite, transport } = data;
+    const { idEntrepot, idProduit, quantite, transport, idUnite } = data;
 
     // Récupérer la durée de péremption du produit
     const produit = await prisma.produit.findUnique({

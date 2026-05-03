@@ -216,7 +216,7 @@ export default class CongeController {
       return { success: false, message: "Congé introuvable." };
     }
 
-    if (conge.utilisateur.profession.idEntreprise !== user.idEntreprise) {
+    if (!conge.utilisateur.profession || conge.utilisateur.profession.idEntreprise !== user.idEntreprise) {
       return { success: false, message: "Accès refusé." };
     }
 
@@ -263,7 +263,7 @@ export default class CongeController {
       return { success: false, message: "Congé introuvable." };
     }
 
-    if (conge.utilisateur.profession.idEntreprise !== user.idEntreprise) {
+    if (!conge.utilisateur.profession || conge.utilisateur.profession.idEntreprise !== user.idEntreprise) {
       return { success: false, message: "Accès refusé." };
     }
 

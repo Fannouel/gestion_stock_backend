@@ -1,14 +1,5 @@
 import { TransactionController } from "../controller/stock/transactionsController.ts";
-import type { Transaction } from "../generated/prisma/index.js";
-import type { CurrentUser } from "../interfaces/interfaces.ts";
-
-interface TransactionCreateInput {
-  type: "ENTREE" | "SORTIE";
-  quantite: number;
-  prixUnitaire: number;
-  produitId: number;
-  utilisateurId: number;
-}
+import type { CurrentUser, TransactionCreateInput } from "../interfaces/interfaces.ts";
 
 describe('Test Transactions', () => {
   test('create', () => {
@@ -19,7 +10,7 @@ describe('Test Transactions', () => {
         return message
     }
 
-    expect(create({type:"ENTREE",quantite:5,produitId:1,utilisateurId:5,prixUnitaire:3000},{
+    expect(create({type:"ENTREE",quantite:5,produitId:1,utilisateurId:5,prixUnitaire:3000,idUnite:1},{
       token: "0099bcjekvbevno,vkmnvo",
       userId:1,
       role: "ADMIN",

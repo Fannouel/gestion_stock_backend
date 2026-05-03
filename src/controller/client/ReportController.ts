@@ -26,7 +26,8 @@ export default class ReportController {
             typeNotif: "SUCCESS",
             data: JSON.stringify(newReport),
             emitType: "PRIVATE",
-            icon: "check"
+            icon: "check",
+            socketEvent: "report-status"
         })
 
         return {

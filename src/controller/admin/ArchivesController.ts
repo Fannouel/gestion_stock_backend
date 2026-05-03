@@ -66,11 +66,11 @@ export default class ArchivesController {
                 return restoredData
             }
             case ("PRODUCT"): {
-                const { nom, numero, quantite, idEntreprise, prixAchat, prixVente, type } = JSON.parse(archive.data) as Produit
+                const { nom, numero, quantite, idEntreprise, prixAchat, prixVente, type, paiement, idUnite, finalite } = JSON.parse(archive.data) as Produit
 
-                // CORRECTION: Ajoutez le champ paiement manquant avec une valeur par défaut
-                // Vous devez déterminer la valeur appropriée selon votre logique métier
-                const paiement = PayType.CASH; // ou toute autre valeur par défaut appropriée
+                if (!idUnite || !finalite) {
+                    throw new Error("Archive produit incomplète (idUnite/finalite manquant)");
+                }
 
                 restoredData = await prisma.produit.create({
                     data: {
@@ -81,8 +81,9 @@ export default class ArchivesController {
                         prixAchat,
                         prixVente,
                         type,
-                        paiement, // Champ ajouté
-                     
+                        paiement: paiement ?? PayType.CASH,
+                        idUnite,
+                        finalite,
                     }
                 })
                 await this.activitySaver("produit", user.userId, archive.data)
@@ -118,7 +119,6 @@ export default class ArchivesController {
                     enfants,
                     avatar,
                     boolcnaps,
-                    numeroCnaps,
                     dateEmbauche
                 } = JSON.parse(archive.data) as Utilisateur
                 restoredData = await prisma.utilisateur.create({
@@ -135,7 +135,6 @@ export default class ArchivesController {
                         enfants,
                         avatar,
                         boolcnaps,
-                        numeroCnaps,
                         dateEmbauche
                     }
                 })

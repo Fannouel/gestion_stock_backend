@@ -10,10 +10,10 @@ interface UserWithProfession extends User {
     nom: string;
     email: string;
     role: string;
-    salaire: number;
+    salaire: number | null;
     profession: {
         poste: string;
-    }
+    } | null
 }
 
 export const getAllUsers = async (user: CurrentUser): Promise<UserWithProfession[]> => {
@@ -47,7 +47,6 @@ interface UserById {
     email: string;
     nom: string;
     cnaps: Cnaps | null;
-    numeroCnaps: string | null;
     profession: Profession;
     salaire:number;
     activities: Activities[];
@@ -65,7 +64,6 @@ export const getUserById = async (id: number, user: CurrentUser): Promise<User> 
             nom: true,
             email: true,
             cnaps: true,
-            numeroCnaps: true,
             profession: true,
             salaire: true,
             activities: true,
@@ -112,7 +110,7 @@ export const updateUser = async (
         include: { profession: true }
     });
 
-    if (!existing || existing.profession.idEntreprise !== currentUser.idEntreprise) {
+    if (!existing || !existing.profession || existing.profession.idEntreprise !== currentUser.idEntreprise) {
         return {
             successs: false,
             message: "Utilisateur introuvable ou accès non autorisé."
@@ -187,7 +185,7 @@ export const deactivateUser = async (id: number, currentUser: CurrentUser) => {
         include: { profession: true }
     });
 
-    if (!existing || existing.profession.idEntreprise !== currentUser.idEntreprise) {
+    if (!existing || !existing.profession || existing.profession.idEntreprise !== currentUser.idEntreprise) {
         throw new Error("Utilisateur introuvable ou accès non autorisé.");
     }
 
@@ -207,7 +205,7 @@ export const reactivateUser = async (id: number, currentUser: CurrentUser) => {
         include: { profession: true }
     });
 
-    if (!existing || existing.profession.idEntreprise !== currentUser.idEntreprise) {
+    if (!existing || !existing.profession || existing.profession.idEntreprise !== currentUser.idEntreprise) {
         throw new Error("Utilisateur introuvable ou accès non autorisé.");
     }
 
@@ -232,7 +230,7 @@ export const deleteUser = async (id: number, currentUser: CurrentUser) => {
         include: { profession: true }
     });
 
-    if (!existing || existing.profession.idEntreprise !== currentUser.idEntreprise) {
+    if (!existing || !existing.profession || existing.profession.idEntreprise !== currentUser.idEntreprise) {
         throw new Error("Utilisateur introuvable ou accès non autorisé.");
     }
 
