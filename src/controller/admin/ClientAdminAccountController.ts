@@ -18,82 +18,96 @@ function generateReference(): string {
     return `DEM-${date}-${rand}`;
 }
 
-// ─── 1. Soumettre une demande (public) ──────────────────────
-// ─── 1. Soumettre une demande (public) ──────────────────────
-export async function soumettreDemandeCompte(data: DemandeComptePost): Promise<{ success: boolean; data?: DemandeCompte; message?: string }> {
-    // Vérification : pas de doublon sur emailEntreprise ou emailGerant en attente
-    const existante = await prisma.demandeCompte.findFirst({
-        where: {
-            OR: [
-                { emailEntreprise: data.emailEntreprise },
-                { emailGerant: data.emailGerant },
-            ],
-            statut: { in: ['EN_ATTENTE', 'EN_COURS'] },
-        },
-    });
+// ─── 1. Inscription directe (création immédiate sans validation admin) ──────
+export async function soumettreDemandeCompte(data: DemandeComptePost): Promise<{ success: boolean; message?: string }> {
+    console.log(`[register] START email=${data.emailGerant} entreprise=${data.nomEntreprise}`);
 
-    if (existante) {
-        return {
-            success: false,
-            message: 'Une demande est déjà en cours pour cet email. Référence : ' + existante.reference
-        };
+    // Vérification doublons
+    const existingUser = await prisma.utilisateur.findUnique({ where: { email: data.emailGerant } });
+    if (existingUser) {
+        return { success: false, message: 'Un compte existe déjà avec cet email.' };
     }
 
-    console.log(data);
-    
-    // Construction de l'objet data de base
-    const createData: any = {
-        reference: generateReference(),
-        nomEntreprise: data.nomEntreprise,
-        emailEntreprise: data.emailEntreprise,
-        activite: data.activite,
-        nomGerant: data.nomGerant,
-        emailGerant: data.emailGerant,
-        infoperso: data.infoperso ?? false,
-    };
+    const existingEntreprise = await prisma.entreprise.findUnique({ where: { email: data.emailEntreprise } });
+    if (existingEntreprise) {
+        return { success: false, message: 'Une entreprise existe déjà avec cet email.' };
+    }
 
-    // Si infoperso est true, ajouter tous les champs supplémentaires
-    if (data.infoperso) {
-        createData.posteGerant = data.posteGerant;
-        createData.salaireGerant = Number(data.salaireGerant);
-        createData.sexe = data.sexe as any;
-        createData.situation = data.situation as any;
-        createData.dateEmbauche = new Date(data.dateEmbauche!);
-        createData.enfants = Number(data.enfants) ?? 0;
+    if (data.infoperso && data.cin) {
+        const existingCin = await prisma.utilisateur.findFirst({ where: { cin: data.cin } });
+        if (existingCin) {
+            return { success: false, message: 'Ce numéro CIN est déjà associé à un compte.' };
+        }
+    }
 
-        const existedCIN = await prisma.utilisateur.findFirst({where:{cin:data.cin!}})
-        if(!existedCIN){
-            createData.cin = data.cin;
-        }else{
-            return {
-                success: false,
-                message: "Veuillez CIN que vous avez saisi."
-            }
+    const hashedPassword = await bcrypt.hash(data.mdp, 12);
+    console.log(`[register] password hashed`);
+
+    const result = await prisma.$transaction(async (tx) => {
+        // 1. Créer l'entreprise
+        const ref = `ENT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+        const entreprise = await tx.entreprise.create({
+            data: { email: data.emailEntreprise, nom: data.nomEntreprise, activite: data.activite, ref, idCompte: 0 }
+        });
+        console.log(`[register] entreprise created id=${entreprise.id}`);
+
+        // 2. Créer le compte entreprise
+        const compte = await tx.compte.create({ data: { idEntreprise: entreprise.id, montant: 0 } });
+        await tx.entreprise.update({ where: { id: entreprise.id }, data: { idCompte: compte.id } });
+
+        // 3. Créer la profession
+        const profRef = `TR-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+        const profession = await tx.profession.create({
+            data: { poste: data.posteGerant ?? 'Gérant', idEntreprise: entreprise.id, reference: profRef }
+        });
+        console.log(`[register] profession created id=${profession.id}`);
+
+        // 4. Créer l'utilisateur admin
+        const matricule = `ADM${Date.now().toString().substring(7)}`;
+        const userData: any = {
+            nom: data.nomGerant,
+            email: data.emailGerant,
+            mdp: hashedPassword,
+            role: 'ADMIN',
+            matricule,
+            idProfession: profession.id,
+            infoPersoEnable: data.infoperso ?? false,
+            enfants: 0,
+        };
+
+        if (data.infoperso) {
+            userData.sexe = data.sexe;
+            userData.situation = data.situation;
+            userData.dateEmbauche = data.dateEmbauche ? new Date(data.dateEmbauche) : null;
+            userData.enfants = Number(data.enfants) ?? 0;
+            userData.cin = data.cin ?? null;
+            userData.salaire = data.salaireGerant ? Number(data.salaireGerant) : null;
+            userData.boolcnaps = data.activationCnaps ?? false;
+            userData.irsabool = data.activationIRSA ?? false;
         }
 
-    }
-    
-    if(data.activationCnaps){
-        createData.activationCnaps = data.activationCnaps ?? false;
-        createData.numCnaps = data.numCnaps ?? null;
-        createData.montantPersonnel = data.montantPersonnel ? Number(data.montantPersonnel) : null;
-        createData.montantEntreprise = data.montantEntreprise ? Number(data.montantEntreprise) : null;
-    }
-    
-    if(data.activationIRSA){
-        createData.activationIRSA = data.activationIRSA ?? false;
-        createData.montantIrsa = data.montantIrsa ? Number(data.montantIrsa) : null;    
-    }
-    // Si infoperso est false, ne pas inclure ces champs
-    // Ils resteront null/undefined et la base de données mettra null par défaut
-    const demande = await prisma.demandeCompte.create({
-        data: createData,
+        const user = await tx.utilisateur.create({ data: userData });
+        console.log(`[register] user created id=${user.id} email=${user.email}`);
+
+        // 5. CNAPS (optionnel)
+        if (data.infoperso && data.activationCnaps && data.numCnaps && data.montantPersonnel && data.montantEntreprise) {
+            await tx.cnaps.create({
+                data: { idUser: user.id, numeroCnaps: data.numCnaps, montantEmploye: data.montantPersonnel, montantEmployeur: data.montantEntreprise }
+            });
+            console.log(`[register] CNAPS created`);
+        }
+
+        // 6. IRSA (optionnel)
+        if (data.infoperso && data.activationIRSA && data.montantIrsa) {
+            await tx.irsa.create({ data: { idUser: user.id, montant: data.montantIrsa } });
+            console.log(`[register] IRSA created`);
+        }
+
+        return user;
     });
 
-    return {
-        success: true,
-        data: demande
-    };
+    console.log(`[register] DONE id=${result.id}`);
+    return { success: true, message: 'Compte créé avec succès. Vous pouvez maintenant vous connecter.' };
 }
 
 // ─── 2. Lister les demandes (back-office) ───────────────────
