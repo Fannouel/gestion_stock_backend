@@ -1,4 +1,4 @@
-import { PrismaClient, type DemandeCompte, type StatutDemande } from '../../generated/prisma/index.js';
+import { type DemandeCompte, type StatutDemande } from '../../generated/prisma/index.js';
 import type {
     DemandeComptePost,
     DemandeListQuery,
@@ -8,8 +8,7 @@ import { sendAccountCreatedMail, sendDemandeRejeteeMail } from '../../utils/Mail
 import AuthController from '../Auth/AuthController.ts';
 import EntrepriseController from './EntrepriseController.ts';
 import bcrypt from "bcrypt"
-
-const prisma = new PrismaClient();
+import { prisma } from '../../lib/prisma.ts';
 
 // ─── Génère une référence unique ────────────────────────────
 function generateReference(): string {
@@ -237,11 +236,10 @@ export async function traiterDemande(
                 const adminUserData: any = {
                     nom: demande.nomGerant,
                     email: demande.emailGerant,
-                    password: hashedPassword,
+                    mdp: hashedPassword,
                     idProfession: profession.id,
                     role: "ADMIN",
-                    isActive: true,
-                    mustChangePassword: true,
+                    infoPersoEnable: demande.infoperso ?? false,
                 };
 
                 // Ajouter les champs optionnels seulement s'ils existent (quand infoperso est true)
@@ -258,6 +256,10 @@ export async function traiterDemande(
                     adminUserData.salaire = null;
                 }
                 
+                // Générer un matricule pour l'admin
+                const matricule = `ADM${Date.now().toString().substring(7)}`;
+                adminUserData.matricule = matricule;
+
                 const adminUser = await tx.utilisateur.create({
                     data: adminUserData
                 });
