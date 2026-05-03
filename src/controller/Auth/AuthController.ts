@@ -364,6 +364,11 @@ export default class AuthController {
     };
 
     console.log(`[forgot-password] request received for ${maskEmail(email)}`);
+
+    // DEBUG TEMPORAIRE — à supprimer après diagnostic
+    const allUsers = await prisma.utilisateur.findMany({ select: { email: true, actif: true } });
+    console.log(`[forgot-password] users in DB (${allUsers.length}):`, allUsers.map(u => `${maskEmail(u.email)} actif=${u.actif}`));
+
     const user = await prisma.utilisateur.findUnique({
       where: { email },
       include: { profession: true },
