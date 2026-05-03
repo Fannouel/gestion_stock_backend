@@ -1,10 +1,8 @@
 import nodemailer from "nodemailer";
-import { PrismaClient } from "../../generated/prisma/index.js";
 import type { CurrentUser } from "../../interfaces/interfaces.ts";
 import jwt from "jsonwebtoken";
 import { sendNotification } from "../tasks/NotificationGenerator.ts";
-
-const prisma: PrismaClient = new PrismaClient()
+import { prisma } from "../../lib/prisma.ts";
 const JWT_SECRET = process.env.JWT_TOKEN || "7FUVHVMB!89VA642I0X3C"
 
 const { verify } = jwt

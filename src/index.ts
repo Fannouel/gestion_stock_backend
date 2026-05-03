@@ -27,7 +27,7 @@ import adminAccountRouter from './router/admin/adminAccount.route.ts';
 import { initializeAllCronJobs } from './utils/tasks/cronTasks.ts';
 import { prisma } from './lib/prisma.ts';
 
-dotenv.config();
+dotenv.config({ path: new URL('../.env', import.meta.url).pathname, override: true });
 
 // ── Origine frontend (une seule source de vérité) ──────────────────────────
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';

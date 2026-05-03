@@ -1,6 +1,6 @@
 import { compare, hash } from "bcrypt";
 import crypto from "crypto";
-import { PrismaClient, type Profession, type Utilisateur } from "../../generated/prisma/index.js";
+import { type Profession, type Utilisateur } from "../../generated/prisma/index.js";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import type { CurrentUser, LoginPayload, LoginResponse } from "../../interfaces/interfaces.ts";
 import AuthenticationTracker from "../../utils/tasks/AuthenticationTracker.ts";
@@ -8,8 +8,7 @@ import { addDays, addHours, isAfter, startOfMonth } from "date-fns";
 import { sendPasswordResetEmail } from "../../utils/Mail/Mailer.ts";
 import { saveActivity } from "../../utils/History/HistorySaver.ts";
 import CnapsController from "../Cnaps/CnapsController.ts";
-
-const prisma: PrismaClient = new PrismaClient();
+import { prisma } from "../../lib/prisma.ts";
 const { sign, verify } = jwt;
 
 const JWT_SECRET: string = process.env.JWT_TOKEN!;
