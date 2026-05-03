@@ -22,6 +22,15 @@ let transporter = nodemailer.createTransport({
 export const sendPasswordResetEmail = async (email: string, recupCode: string, idCompanyUser: number):Promise<{success: boolean, message: string}> => {
 
   try {
+    const maskEmail = (value: string) => {
+      const [local = "", domain = ""] = value.split("@");
+      if (!domain) return "***";
+      if (!local) return `***@${domain}`;
+      const safeLocal = local.length <= 2 ? "***" : `${local[0]}***${local.slice(-1)}`;
+      return `${safeLocal}@${domain}`;
+    };
+
+    console.log(`[mailer] send password reset email to ${maskEmail(email)} (company=${idCompanyUser})`);
 
     transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST || "smtp.gmail.com",
@@ -56,6 +65,7 @@ export const sendPasswordResetEmail = async (email: string, recupCode: string, i
     };
   
     await transporter.sendMail(mailOptions);
+    console.log(`[mailer] password reset email sent to ${maskEmail(email)}`);
     return { success: true, message: "Email de réinitialisation envoyé avec succès." }
   }catch(error:any){
     console.log("Error sending password reset email:", error);

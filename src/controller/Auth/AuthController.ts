@@ -356,6 +356,15 @@ export default class AuthController {
   }
 
   static async forgotPassword(email: string): Promise<any> {
+    const maskEmail = (value: string) => {
+      const [local = "", domain = ""] = value.split("@");
+      if (!domain) return "***";
+      if (!local) return `***@${domain}`;
+      const safeLocal = local.length <= 2 ? "***" : `${local[0]}***${local.slice(-1)}`;
+      return `${safeLocal}@${domain}`;
+    };
+
+    console.log(`[forgot-password] request received for ${maskEmail(email)}`);
     const user = await prisma.utilisateur.findUnique({
       where: { email },
       include: { profession: true },
@@ -363,6 +372,7 @@ export default class AuthController {
 
     // Réponse volontairement générique pour ne pas révéler l'existence du compte
     if (!user) {
+      console.warn(`[forgot-password] user not found for ${maskEmail(email)}`);
       return { message: "Si l'adresse existe, un e-mail a été envoyé." };
     }
 
@@ -373,10 +383,16 @@ export default class AuthController {
       data: { email, code, expiresAt: new Date(Date.now() + 15 * 60 * 1000) },
     });
 
+    console.log(`[forgot-password] reset code generated for ${maskEmail(email)}`);
+
     const mailResult = await sendPasswordResetEmail(
       email,
       code,
       user.profession?.idEntreprise ?? 0
+    );
+
+    console.log(
+      `[forgot-password] email send result for ${maskEmail(email)}: success=${mailResult.success}`
     );
 
     await saveActivity({ idUser: user.id, action: "Demande de réinitialisation de mot de passe" });
