@@ -10,7 +10,7 @@ describe('Test Transactions', () => {
         return message
     }
 
-    expect(create({type:"ENTREE",quantite:5,produitId:1,utilisateurId:5,prixUnitaire:3000,idUnite:1},{
+    expect(create({type:"ENTREE",quantite:5,produitId:1,prixUnitaire:3000,idUnite:1},{
       token: "0099bcjekvbevno,vkmnvo",
       userId:1,
       role: "ADMIN",

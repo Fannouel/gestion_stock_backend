@@ -24,7 +24,7 @@ export const calculSalaireOfCompany = async (idCompany: number): Promise<number>
       // Si l'utilisateur a un salaire individuel défini, on l'utilise.
       // Sinon on fallback sur le salaire du poste.
       // ⚠️  Adapte "utilisateur.salaire" selon ton schéma Prisma réel.
-      const salaire = utilisateur.salaire ?? profession.salaire ?? 0
+      const salaire = utilisateur.salaire ?? 0
       masseSalariale += salaire;
     });
   });

@@ -88,7 +88,7 @@ export async function uploadToFileService(
   // 4. Envoyer au serveur 9000
   const response = await fetch(`${FILE_SERVICE_URL}/api/files/upload`, {
     method: 'POST',
-    body: form as unknown as RequestInit["body"],
+    body: form as unknown as BodyInit,
     headers: form.getHeaders(),
   });
 
