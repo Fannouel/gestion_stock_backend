@@ -425,7 +425,7 @@ export default class AuthController {
 
     await saveActivity({ idUser: user.id, action: "Demande de réinitialisation de mot de passe" });
 
-    return mailResult;
+    return { success: true, message: mailResult.message };
   }
 
   // ── RESET MOT DE PASSE ────────────────────────────────────────────────────
