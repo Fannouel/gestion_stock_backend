@@ -174,6 +174,8 @@ export default class AuthController {
    *   → IRSA créé si irsabool  = true && montantIrsa fourni.
    */
   static async register(data: RegisterPayload): Promise<ResponseUser> {
+    console.log(`[register] START email=${data.email} infoperso=${data.infoperso} role=${data.role ?? 'USER'}`);
+
     const {
       nom, email, password,
       role = "USER",
@@ -188,37 +190,52 @@ export default class AuthController {
     } = data;
 
     // ── 1. Vérification email unique ──────────────────────────────────────
+    console.log(`[register] checking email uniqueness for ${email}`);
     const existing = await prisma.utilisateur.findUnique({ where: { email } });
     if (existing) {
+      console.warn(`[register] email already exists: ${email}`);
       return { success: false, message: "Un compte existe déjà pour cet email." };
     }
+    console.log(`[register] email is available`);
 
     // ── 2. Vérification CIN unique (si fourni) ────────────────────────────
     if (cin) {
+      console.log(`[register] checking CIN uniqueness: ${cin}`);
       const existingByCin = await prisma.utilisateur.findFirst({ where: { cin } });
       if (existingByCin) {
+        console.warn(`[register] CIN already used: ${cin}`);
         return { success: false, message: "Ce numéro CIN est déjà associé à un compte." };
       }
+      console.log(`[register] CIN is available`);
     }
 
+    console.log(`[register] hashing password...`);
     const hashedPassword = await hash(password, 12);
+    console.log(`[register] password hashed`);
 
     // ════════════════════════════════════════════════════════════════════
     // MODE COMPLET — infoperso = true
     // ════════════════════════════════════════════════════════════════════
     if (infoperso) {
-      // idProfession requis en mode complet
+      console.log(`[register] MODE COMPLET — idProfession=${idProfession}`);
+
       if (!idProfession) {
+        console.warn(`[register] missing idProfession in mode complet`);
         return { success: false, message: "La profession est requise lorsque les données personnelles sont activées." };
       }
 
+      console.log(`[register] fetching profession id=${idProfession}`);
       const profession = await prisma.profession.findUnique({ where: { id: idProfession } });
       if (!profession) {
+        console.warn(`[register] profession not found id=${idProfession}`);
         return { success: false, message: "Profession introuvable." };
       }
+      console.log(`[register] profession found: ${profession.poste} entreprise=${profession.idEntreprise}`);
 
       const matricule = buildMatricule(profession.poste, profession.idEntreprise);
+      console.log(`[register] matricule generated: ${matricule}`);
 
+      console.log(`[register] creating user in DB...`);
       const newUser = await prisma.utilisateur.create({
         data: {
           nom,
@@ -228,7 +245,6 @@ export default class AuthController {
           matricule,
           infoPersoEnable: true,
           idProfession: profession.id,
-          // Champs personnels — tous optionnels côté schéma (?)
           cin: cin ?? null,
           sexe: sexe ?? null,
           situation: situation ?? null,
@@ -239,9 +255,10 @@ export default class AuthController {
           irsabool,
         },
       });
+      console.log(`[register] user created id=${newUser.id} email=${newUser.email}`);
 
-      // CNAPS — optionnel même en mode complet
       if (cnapsbool && numCnaps && montantPersonnel && montantEntreprise) {
+        console.log(`[register] creating CNAPS for user id=${newUser.id}`);
         await CnapsController.add({
           idPoste: idProfession,
           idUser: newUser.id,
@@ -250,19 +267,21 @@ export default class AuthController {
           montantPersonnel,
           montantEntreprise,
         });
+        console.log(`[register] CNAPS created`);
       }
 
-      // IRSA — optionnel même en mode complet
       if (irsabool && montantIrsa) {
-        await prisma.irsa.create({
-          data: { idUser: newUser.id, montant: montantIrsa },
-        });
+        console.log(`[register] creating IRSA for user id=${newUser.id}`);
+        await prisma.irsa.create({ data: { idUser: newUser.id, montant: montantIrsa } });
+        console.log(`[register] IRSA created`);
       }
 
+      console.log(`[register] saving activity...`);
       await saveActivity({
         idUser: newUser.id,
         action: JSON.stringify({ type: "Inscription (mode complet)", data: { id: newUser.id, email } }),
       });
+      console.log(`[register] DONE (mode complet) id=${newUser.id}`);
 
       return { success: true, data: newUser };
     }
@@ -270,8 +289,11 @@ export default class AuthController {
     // ════════════════════════════════════════════════════════════════════
     // MODE SIMPLE — infoperso = false
     // ════════════════════════════════════════════════════════════════════
+    console.log(`[register] MODE SIMPLE`);
     const matricule = buildAnonymousMatricule();
+    console.log(`[register] matricule generated: ${matricule}`);
 
+    console.log(`[register] creating user in DB...`);
     const newUser = await prisma.utilisateur.create({
       data: {
         nom,
@@ -284,18 +306,20 @@ export default class AuthController {
         irsabool,
       },
     });
+    console.log(`[register] user created id=${newUser.id} email=${newUser.email}`);
 
-    // IRSA — optionnel en mode simple aussi
     if (irsabool && montantIrsa) {
-      await prisma.irsa.create({
-        data: { idUser: newUser.id, montant: montantIrsa },
-      });
+      console.log(`[register] creating IRSA for user id=${newUser.id}`);
+      await prisma.irsa.create({ data: { idUser: newUser.id, montant: montantIrsa } });
+      console.log(`[register] IRSA created`);
     }
 
+    console.log(`[register] saving activity...`);
     await saveActivity({
       idUser: newUser.id,
       action: JSON.stringify({ type: "Inscription (mode simple)", data: { id: newUser.id, email } }),
     });
+    console.log(`[register] DONE (mode simple) id=${newUser.id}`);
 
     return { success: true, data: newUser };
   }
