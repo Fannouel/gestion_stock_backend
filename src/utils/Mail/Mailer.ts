@@ -31,6 +31,10 @@ export const sendPasswordResetEmail = async (email: string, recupCode: string, i
     };
 
     console.log(`[mailer] send password reset email to ${maskEmail(email)} (company=${idCompanyUser})`);
+    console.log(
+      `[mailer] smtp config host=${process.env.SMTP_HOST || "smtp.gmail.com"} ` +
+      `port=${process.env.SMTP_PORT || 587} user=${process.env.SMTP_USER || "<missing>"}`
+    );
 
     transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST || "smtp.gmail.com",
@@ -64,11 +68,18 @@ export const sendPasswordResetEmail = async (email: string, recupCode: string, i
       `,
     };
   
+    try {
+      await transporter.verify();
+      console.log("[mailer] smtp verify ok");
+    } catch (verifyError: any) {
+      console.warn("[mailer] smtp verify failed", verifyError?.message || verifyError);
+    }
+
     await transporter.sendMail(mailOptions);
     console.log(`[mailer] password reset email sent to ${maskEmail(email)}`);
     return { success: true, message: "Email de réinitialisation envoyé avec succès." }
   }catch(error:any){
-    console.log("Error sending password reset email:", error);
+    console.log("Error sending password reset email:", error?.message || error);
     return { success: false, message: "Erreur lors de l'envoi de l'e-mail. Veuillez réessayer plus tard." }
   }
 };
