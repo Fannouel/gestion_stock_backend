@@ -12,7 +12,7 @@ const options = {
       description: 'API complète des gestions dans SMART BUSINESS',
     },
     servers: [
-      { url: `http://localhost:${process.env.PORT}`, description: 'Serveur prod' }
+      { url: `https://api.societesmartbusiness.com`, description: 'Serveur prod' }
     ],
     components: {
       securitySchemes: {
