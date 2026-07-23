@@ -69,9 +69,28 @@ unitRouter.post("/", authMiddleware, async (req: Request, res: Response) => {
  *                   items:
  *                     type: object
  */
-unitRouter.get("/",authMiddleware, async (req, res) => {
-  const result = await UniteController.list(req.currentUser!);
-  res.json(result);
+unitRouter.get("/", authMiddleware, async (req, res) => {
+  try {
+    console.log("Route /stock/units appelée");
+
+    const result = await UniteController.list(req.currentUser!);
+
+    console.log("Result =", result);
+
+    res.json(result);
+
+  } catch (err) {
+    console.error("Erreur route units:", err);
+
+    res.status(500).json({
+      success: false,
+      message: "Erreur serveur"
+    });
+  }
 });
+// unitRouter.get("/",authMiddleware, async (req, res) => {
+//   const result = await UniteController.list(req.currentUser!);
+//   res.json(result);
+// });
 
 export default unitRouter

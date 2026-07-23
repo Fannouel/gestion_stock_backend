@@ -38,6 +38,7 @@ export class ProduitController {
      *  6. Débiter le compte si CASH
      */
     static async create(data: ProduitCreateInput, user: CurrentUser): Promise<ResponseProduit> {
+        console.log("Création produit avec données:", data, "par utilisateur:", user);
         try {
             const {
                 numero, nom, prix, vente = 0, transport = 0, type,
@@ -130,13 +131,29 @@ export class ProduitController {
             }
 
             // Fournisseur
-            const fournisseur = await createFournisseur(
-                { nom: nom_fournisseur, telephone: telephone_fournisseur, nif, stat, email: email_fournisseur },
-                user
-            );
+            let fournisseur = await prisma.fournisseur.findUnique({
+                where: { email: email_fournisseur }
+            });
+
+            if (!fournisseur) {
+                fournisseur = await createFournisseur(
+                    {
+                        nom: nom_fournisseur,
+                        telephone: telephone_fournisseur,
+                        nif,
+                        stat,
+                        email: email_fournisseur
+                    },
+                    user
+                );
+            }
+
             await saveActivity({
                 idUser: user.userId,
-                action: JSON.stringify({ type: "Ajout d'un fournisseur", data: fournisseur }),
+                action: JSON.stringify({
+                    type: "Ajout / récupération fournisseur",
+                    data: fournisseur
+                }),
             });
 
             // Notification
@@ -156,7 +173,7 @@ export class ProduitController {
             return { success: true, data: newProduct };
 
         } catch (error) {
-            console.error(error);
+            console.error("Erreur create produit:", error);
             return { success: false, message: "Vérifiez si le numéro de produit est déjà existant." };
         }
     }

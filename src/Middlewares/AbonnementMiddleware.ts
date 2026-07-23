@@ -91,14 +91,14 @@ export async function requireAbonnement(
   // Injecter les droits dans req pour les middlewares suivants et les controllers
   (req as any).subscriptionStatus = status;
 
-  if (!status.allowed) {
-    return res.status(403).json({
-      success: false,
-      suspended: true,
-      message:
-        "Votre abonnement a expiré. Les opérations d'écriture sont suspendues. Veuillez renouveler votre abonnement.",
-    });
-  }
+  // if (!status.allowed) {
+  //   return res.status(403).json({
+  //     success: false,
+  //     suspended: true,
+  //     message:
+  //       "Votre abonnement a expiré. Les opérations d'écriture sont suspendues. Veuillez renouveler votre abonnement.",
+  //   });
+  // }
 
   next();
 }

@@ -74,17 +74,23 @@ export default class UniteController {
     }
 
     static async list(user: CurrentUser) {
-        const units = await prisma.unite.findMany({
-            where: {
-                OR: [
-                    {
-                        isGlobal: true
-                    },
-                    {
-                        idEntreprise: user.idEntreprise
-                    }
-                ]
-            }
-        });
+        const units = await prisma.unite.findMany()
+        // const units = await prisma.unite.findMany({
+        //     where: {
+        //         OR: [
+        //             {
+        //                 isGlobal: true
+        //             },
+        //             {
+        //                 idEntreprise: user.idEntreprise
+        //             }
+        //         ]
+        //     }
+        // });
+
+        return {
+            success: true,
+            data: units
+        };
     }
 }
