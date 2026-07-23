@@ -38,7 +38,7 @@ export class ProduitController {
      *  6. Débiter le compte si CASH
      */
     static async create(data: ProduitCreateInput, user: CurrentUser): Promise<ResponseProduit> {
-        console.log("Création produit avec données:", data, "par utilisateur:", user);
+        console.log("Création produit avec les données suivant:", data, "par utilisateur:", user);
         try {
             const {
                 numero, nom, prix, vente = 0, transport = 0, type,
@@ -50,6 +50,7 @@ export class ProduitController {
             const prixTotal = quantite * (prix + transport);
 
             // Vérification solde pour paiement CASH
+            console.log(`Vérification solde pour paiement CASH — méthode: ${method}, prixTotal: ${prixTotal}`);
             const compte = await prisma.compte.findUnique({ where: { idEntreprise: user.idEntreprise } });
             const solde = compte?.montant ?? 0;
 
@@ -61,6 +62,7 @@ export class ProduitController {
             }
 
             // Récupérer le taux de conversion de l'unité choisie
+            console.log(`Récupération du taux de conversion pour l'unité d'entrée (id: ${idUnite})`);
             const unite = await prisma.unite.findUnique({ where: { id: idUnite } });
             if (!unite) return { success: false, message: "Unité introuvable." };
 
@@ -77,6 +79,7 @@ export class ProduitController {
             });
 
             // 2. Upsert entrepôt
+            console.log(`Upsert entrepôt pour ville: ${ville_entrepot}, zone: ${zone_entrepot}, entreprise: ${user.idEntreprise}`);
             const entrepotResult = await EntrepotController.add({
                 ville: ville_entrepot, zone: zone_entrepot, idEntreprise: user.idEntreprise,
             });
@@ -88,13 +91,26 @@ export class ProduitController {
             }
 
             // 3. Créer la ligne Stock
-            await StockController.add({
+            console.log(`Ajout du stock pour le produit (id: ${newProduct.id}) dans l'entrepôt (id: ${entrepotResult.data.id}) avec quantité: ${quantiteBase}`);
+            const stockResult = await StockController.add({
                 idProduit: newProduct.id,
                 idEntrepot: entrepotResult.data.id,
                 quantite: quantiteBase,
                 transport,
                 idUnite,
             });
+
+            if (!stockResult.success) {
+                await prisma.produit.delete({
+                    where: { id: newProduct.id }
+                });
+                console.log("Erreur lors de l'ajout du stock:", stockResult.message);
+                return {
+                    success: false,
+                    message: stockResult.message || "Impossible d'ajouter le stock."
+                };
+            }
+            console.log("Stock ajouté avec succès:", stockResult.data);
 
             // 4. Synchroniser Produit.quantite
             await prisma.produit.update({
@@ -304,7 +320,14 @@ export class ProduitController {
         return await prisma.produit.findUnique({
             where: { id },
             select: {
-                nom: true, numero: true, prixAchat: true, prixVente: true, type: true, quantite: true,
+                nom: true, 
+                numero: true, 
+                prixAchat: true, 
+                prixVente: true, 
+                type: true, 
+                quantite: true,
+                idUnite: true,                                    // ✅ ajouté
+                unite: { select: { id: true, nom_unite: true, symbol: true } }, // ✅ ajouté
                 transactions: true, commandes: true, Stock: {
                     select: { quantite: true, dateDepot: true, transport: true, entrepot: true, id: true, reference: true }
                 },
