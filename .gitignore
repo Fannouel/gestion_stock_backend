@@ -9,7 +9,6 @@ README.Docker.md
 #compose.yaml
 #Dockerfile
 #.dockerignore
-prisma/migrations
 api-test-curl.bash
 test.txt
 nodemon.json.example
