@@ -291,36 +291,60 @@ export interface RegisterRequest {
 // ============================================================
 
 // ─── Payload soumis par le client (public) ───────────────────
+// Remplacez entièrement l'interface DemandeComptePost existante dans interfaces.ts
+// par celle-ci. Tous les champs optionnels incluent explicitement | undefined
+// car le projet a exactOptionalPropertyTypes: true dans tsconfig.json.
+
 export interface DemandeComptePost {
-    // Entreprise
-    nomEntreprise: string;
-    emailEntreprise: string;
-    activite: string;
-    
-    // Profil du gérant
-    nomGerant: string;
-    emailGerant: string;
-    mdp: string;
+  // Obligatoires
+  nomEntreprise: string;
+  emailEntreprise: string;
+  activite: string;
+  nomGerant: string;
+  emailGerant: string;
+  mdp: string;
 
-    //Infos personnelles
-    infoperso:boolean;
-    posteGerant?: string;
-    salaireGerant?: number;
-    sexe?: 'HOMME' | 'FEMME';
-    situation?: 'CELIBATAIRE' | 'MARIE' | 'DIVORCE' | 'VEUF';
-    dateEmbauche?: Date;
-    enfants?: number;
-    cin?: string;
+  // Infos personnelles (facultatives — regroupées sous infoperso)
+  infoperso?: boolean | undefined;
+  sexe?: 'HOMME' | 'FEMME' | undefined;
+  situation?: 'CELIBATAIRE' | 'MARIE' | 'DIVORCE' | 'VEUF' | undefined;
+  dateEmbauche?: string | Date | undefined;
+  enfants?: number | undefined;
+  cin?: string | undefined;
 
-    // CNAPS (optionnel)
-    activationCnaps?: boolean;
-    numCnaps?: string;
-    montantPersonnel?: number;
-    montantEntreprise?: number;
+  // Profession
+  posteGerant?: string | undefined;
+  salaireGerant?: number | undefined;
 
-    // IRSA (optionnel)
-    activationIRSA?: boolean;
-    montantIrsa?: number;
+  // CNAPS
+  activationCnaps?: boolean | undefined;
+  numCnaps?: string | undefined;
+  montantPersonnel?: number | undefined;
+  montantEntreprise?: number | undefined;
+
+  // IRSA
+  activationIRSA?: boolean | undefined;
+  montantIrsa?: number | undefined;
+
+  // Coordonnées entreprise
+  telephone?: string | undefined;
+  adresse?: string | undefined;
+
+  // Fichiers (chemins déjà résolus par le middleware d'upload)
+  logo?: string | undefined;
+  photoProfil?: string | undefined;
+
+  // Infos complémentaires entreprise
+  nif?: string | undefined;
+  stat?: string | undefined;
+  rc?: string | undefined;
+  siteWeb?: string | undefined;
+  description?: string | undefined;
+  reseauxSociaux?: string | undefined;
+
+  // Consentement
+  acceptPolitique?: boolean | undefined;
+  acceptCGU?: boolean | undefined;
 }
 
 // ─── Réponse publique (sans données sensibles) ───────────────

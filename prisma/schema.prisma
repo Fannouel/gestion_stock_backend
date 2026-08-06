@@ -193,6 +193,17 @@ model Entreprise {
   abonnementActif Boolean @default(false)
   essaiUtilise    Boolean @default(false)
 
+  // + NOUVEAU — informations de contact et complémentaires
+  telephone      String?
+  adresse        String?
+  logo           String? // chemin/URL du fichier uploadé
+  nif            String?
+  stat           String?
+  rc             String?
+  siteWeb        String?
+  description    String? @db.Text
+  reseauxSociaux String?
+
   clients        Client[]
   professions    Profession[]
   produits       Produit[]
@@ -271,6 +282,11 @@ model Utilisateur {
   UserNotification UserNotification[]
   Irsa             Irsa?
 
+  // + NOUVEAU — consentement RGPD (preuve légale : quoi + quand)
+  acceptPolitique   Boolean   @default(false)
+  acceptCGU         Boolean   @default(false)
+  consentementDate  DateTime?
+  
   @@map("utilisateurs")
 }
 

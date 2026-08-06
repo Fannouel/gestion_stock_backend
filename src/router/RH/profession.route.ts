@@ -84,7 +84,7 @@ professionRouter.get('/id/:id', allAdmin, async (req: Request, res: Response) =>
  *       200:
  *         description: Profession créée
  */
-professionRouter.post('/', requireAbonnement, authMiddleware, async (req: Request, res: Response) => {
+professionRouter.post('/', authMiddleware, requireAbonnement, async (req: Request, res: Response) => {
     const { poste, idEntreprise } = req.body
     const profession = await ProfessionController.addNewProfession({ poste, idEntreprise }, req.currentUser!)
     res.status(200).send(profession)

@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import AuthController from '../../controller/Auth/AuthController.ts';
 import { validateRegister, validateLogin } from '../../Middlewares/ValidationMiddleware.ts';
+import { uploadRegisterFiles } from '../../Middlewares/uploadMiddleware.ts';
 import { soumettreDemandeCompte } from '../../controller/admin/ClientAdminAccountController.ts';
 
 const adminAccountRouter = Router();
@@ -9,128 +10,88 @@ const adminAccountRouter = Router();
  * @swagger
  * components:
  *   schemas:
- *     CompanyData:
+ *     RegisterRequest:
  *       type: object
  *       required:
- *         - nom_entreprise
- *         - email_entreprise
- *         - activite
- *       properties:
- *         nom_entreprise:
- *           type: string
- *           example: "Boulangerie Dupont"
- *           description: Nom de l'entreprise
- *         email_entreprise:
- *           type: string
- *           format: email
- *           example: "contact@dupont.mg"
- *           description: Email professionnel
- *         activite:
- *           type: string
- *           example: "Commerce alimentaire"
- *           description: Secteur d'activité
- *     ProfessionData:
- *       type: object
- *       required:
- *         - posteGerant
- *         - salaireGerant
- *       properties:
- *         posteGerant:
- *           type: string
- *           example: "Gérant"
- *           description: Poste du gérant dans l'entreprise
- *         salaireGerant:
- *           type: number
- *           example: 500000
- *           description: Salaire mensuel du gérant en Ariary
- *     
- *     OwnerData:
- *       type: object
- *       required:
- *         - nom
+ *         - nomComplet
+ *         - telephone
  *         - email
  *         - password
- *         - sexe
- *         - situation
- *         - dateEmbauche
- *         - cin
+ *         - activite
+ *         - adresse
+ *         - acceptPolitique
+ *         - acceptCGU
  *       properties:
- *         nom:
+ *         nomComplet:
  *           type: string
- *           example: "Jean Dupont"
- *           description: Nom complet
+ *           example: "Boulangerie Dupont"
+ *           description: Nom complet / raison sociale
+ *         telephone:
+ *           type: string
+ *           example: "0340000000"
  *         email:
  *           type: string
  *           format: email
- *           example: "jean.dupont@email.com"
- *           description: Email de connexion
+ *           example: "contact@dupont.mg"
  *         password:
  *           type: string
  *           format: password
  *           example: "Password123"
- *           description: Mot de passe (min 8 caractères)
- *         sexe:
+ *           description: Mot de passe (min 8 caractères, 1 majuscule, 1 minuscule, 1 chiffre)
+ *         activite:
  *           type: string
- *           enum: [HOMME, FEMME]
- *           example: "HOMME"
- *           description: Sexe
- *         situation:
+ *           example: "Commerce alimentaire"
+ *         adresse:
  *           type: string
- *           enum: [CELIBATAIRE, MARIE, DIVORCE, VEUF]
- *           example: "MARIE"
- *           description: Situation familiale
- *         dateEmbauche:
+ *           example: "Lot II M 12, Antananarivo"
+ *         logo:
  *           type: string
- *           format: date
- *           example: "2023-06-15"
- *           description: Date d'embauche
+ *           format: binary
+ *           description: "Facultatif — logo de l'entreprise"
+ *         photoProfil:
+ *           type: string
+ *           format: binary
+ *           description: "Facultatif — photo de profil"
+ *         nif:
+ *           type: string
+ *         stat:
+ *           type: string
+ *         rc:
+ *           type: string
+ *         siteWeb:
+ *           type: string
+ *         description:
+ *           type: string
+ *         reseauxSociaux:
+ *           type: string
+ *         posteGerant:
+ *           type: string
+ *           example: "Gérant"
+ *         salaireGerant:
+ *           type: number
+ *           example: 500000
  *         enfants:
  *           type: integer
  *           minimum: 0
- *           example: 2
- *           description: Nombre d'enfants
- *         cin:
- *           type: string
- *           example: "10123456789"
- *           description: Numéro CIN
  *         activationCnaps:
  *           type: boolean
- *           example: true
- *           description: Activer CNAPS
  *         numCnaps:
  *           type: string
- *           example: "CNAPS123456"
- *           description: Numéro CNAPS
  *         montantPersonnel:
  *           type: number
- *           example: 50000
- *           description: Montant personnel CNAPS
  *         montantEntreprise:
  *           type: number
- *           example: 100000
- *           description: Montant entreprise CNAPS
  *         activationIRSA:
  *           type: boolean
- *           example: true
- *           description: Activer IRSA
  *         montantIrsa:
  *           type: number
- *           example: 75000
- *           description: Montant IRSA
- *     
- *     RegisterRequest:
- *       type: object
- *       required:
- *         - company
- *         - owner
- *       properties:
- *         company:
- *           $ref: '#/components/schemas/CompanyData'
- *         owner:
- *           $ref: '#/components/schemas/OwnerData'
- *         profession:
- *           $ref: '#/components/schemas/ProfessionData'
- *     
+ *         acceptPolitique:
+ *           type: boolean
+ *           description: Doit être true
+ *         acceptCGU:
+ *           type: boolean
+ *           description: Doit être true
+ *
  *     RegisterResponse:
  *       type: object
  *       properties:
@@ -139,29 +100,8 @@ const adminAccountRouter = Router();
  *           example: true
  *         message:
  *           type: string
- *           example: "Inscription réussie"
- *         data:
- *           type: object
- *           properties:
- *             id:
- *               type: string
- *               example: "user_1234567890"
- *             nom:
- *               type: string
- *               example: "Jean Dupont"
- *             email:
- *               type: string
- *               example: "jean.dupont@email.com"
- *             entreprise:
- *               type: string
- *               example: "Boulangerie Dupont"
- *             createdAt:
- *               type: string
- *               format: date-time
- *         token:
- *           type: string
- *           example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
- *     
+ *           example: "Demande de compte soumise, en attente de validation"
+ *
  *     LoginRequest:
  *       type: object
  *       required:
@@ -176,7 +116,7 @@ const adminAccountRouter = Router();
  *           type: string
  *           format: password
  *           example: "Password123"
- *     
+ *
  *     ErrorResponse:
  *       type: object
  *       properties:
@@ -192,17 +132,17 @@ const adminAccountRouter = Router();
  * @swagger
  * /client/account/register:
  *   post:
- *     summary: Inscription d'un nouvel utilisateur
+ *     summary: Inscription d'un nouvel utilisateur (multipart/form-data — logo et photo de profil possibles)
  *     tags: [Client]
  *     requestBody:
  *       required: true
  *       content:
- *         application/json:
+ *         multipart/form-data:
  *           schema:
  *             $ref: '#/components/schemas/RegisterRequest'
  *     responses:
  *       201:
- *         description: Inscription réussie
+ *         description: Demande d'inscription soumise (en attente de validation)
  *         content:
  *           application/json:
  *             schema:
@@ -216,37 +156,62 @@ const adminAccountRouter = Router();
  *       500:
  *         description: Erreur serveur
  */
-adminAccountRouter.post('/account/register', validateRegister, async (req:Request, res:Response) => {
-    try {
-        const demande = req.demandeCompte!;
-        const result = await soumettreDemandeCompte({
-            nomEntreprise: demande.nom_entreprise,
-            emailEntreprise: demande.email_entreprise,
-            activite: demande.activite,
-            nomGerant: demande.nom,
-            emailGerant: demande.email,
-            mdp: demande.password,
-            infoperso: req.body.owner?.infoperso ?? false,
-            sexe: req.body.owner.sexe,
-            situation: req.body.owner.situation,
-            dateEmbauche: req.body.owner.dateEmbauche,
-            enfants: req.body.owner.enfants,
-            cin: req.body.owner.cin,
-            salaireGerant: demande.salaireGerant,
-            activationCnaps: req.body.owner.activationCnaps,
-            numCnaps: req.body.owner.numCnaps,
-            montantPersonnel: demande.montantPersonnel!,
-            montantEntreprise: demande.montantEntreprise!,
-            activationIRSA: req.body.owner.activationIRSA,
-            montantIrsa: req.body.owner.montantIrsa,
-            posteGerant: demande.posteGerant,
-        });
-        res.status(result.success ? 201 : 400).json(result);
-    } catch (error) {
-        console.log(error)
-        res.status(500).json({ success: false, message: "Erreur serveur" });
-    }
-});
+adminAccountRouter.post(
+    '/account/register',
+    uploadRegisterFiles,   // parse le multipart/form-data (fichiers + champs texte)
+    validateRegister,      // valide et construit req.demandeCompte
+    async (req: Request, res: Response) => {
+        try {
+            const demande = req.demandeCompte!;
 
+            const result = await soumettreDemandeCompte({
+                nomEntreprise: demande.nomComplet,
+                emailEntreprise: demande.email,
+                activite: demande.activite,
+                nomGerant: demande.nomComplet,
+                emailGerant: demande.email,
+                mdp: demande.password,
+
+                // sexe/situation/dateEmbauche/cin ne sont plus collectés par le
+                // formulaire public simplifié → infoperso reste false ici.
+                // (Ces champs pourront être complétés plus tard depuis le profil.)
+                infoperso: false,
+
+                enfants: demande.enfants ?? 0,
+                posteGerant: demande.posteGerant,
+                salaireGerant: demande.salaireGerant,
+
+                activationCnaps: demande.activationCnaps,
+                numCnaps: demande.numCnaps,
+                montantPersonnel: demande.montantPersonnel,
+                montantEntreprise: demande.montantEntreprise,
+
+                activationIRSA: demande.activationIRSA,
+                montantIrsa: demande.montantIrsa,
+
+                // Coordonnées et infos complémentaires entreprise
+                telephone: demande.telephone,
+                adresse: demande.adresse,
+                logo: demande.logo,
+                photoProfil: demande.photoProfil,
+                nif: demande.nif,
+                stat: demande.stat,
+                rc: demande.rc,
+                siteWeb: demande.siteWeb,
+                description: demande.description,
+                reseauxSociaux: demande.reseauxSociaux,
+
+                // Consentement RGPD
+                acceptPolitique: demande.acceptPolitique,
+                acceptCGU: demande.acceptCGU,
+            });
+
+            res.status(result.success ? 201 : 400).json(result);
+        } catch (error) {
+            console.log(error);
+            res.status(500).json({ success: false, message: 'Erreur serveur' });
+        }
+    }
+);
 
 export default adminAccountRouter;

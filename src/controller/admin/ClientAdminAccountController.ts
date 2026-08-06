@@ -40,14 +40,34 @@ export async function soumettreDemandeCompte(data: DemandeComptePost): Promise<{
         }
     }
 
+    // Consentement obligatoire — filet de sécurité en plus de la validation middleware
+    if (!data.acceptPolitique || !data.acceptCGU) {
+        return { success: false, message: 'Vous devez accepter la Politique de Confidentialité et les CGU.' };
+    }
+
     const hashedPassword = await bcrypt.hash(data.mdp, 12);
     console.log(`[register] password hashed`);
 
     const result = await prisma.$transaction(async (tx) => {
-        // 1. Créer l'entreprise
+        // 1. Créer l'entreprise (+ infos de contact et complémentaires)
         const ref = `ENT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
         const entreprise = await tx.entreprise.create({
-            data: { email: data.emailEntreprise, nom: data.nomEntreprise, activite: data.activite, ref, idCompte: 0 }
+            data: {
+                email: data.emailEntreprise,
+                nom: data.nomEntreprise,
+                activite: data.activite,
+                ref,
+                idCompte: 0,
+                telephone: data.telephone ?? null,
+                adresse: data.adresse ?? null,
+                logo: data.logo ?? null,
+                nif: data.nif ?? null,
+                stat: data.stat ?? null,
+                rc: data.rc ?? null,
+                siteWeb: data.siteWeb ?? null,
+                description: data.description ?? null,
+                reseauxSociaux: data.reseauxSociaux ?? null,
+            }
         });
         console.log(`[register] entreprise created id=${entreprise.id}`);
 
@@ -73,6 +93,10 @@ export async function soumettreDemandeCompte(data: DemandeComptePost): Promise<{
             idProfession: profession.id,
             infoPersoEnable: data.infoperso ?? false,
             enfants: 0,
+            avatar: data.photoProfil ?? undefined, // undefined → garde la valeur par défaut du schéma
+            acceptPolitique: data.acceptPolitique,
+            acceptCGU: data.acceptCGU,
+            consentementDate: new Date(),
         };
 
         if (data.infoperso) {
@@ -84,13 +108,17 @@ export async function soumettreDemandeCompte(data: DemandeComptePost): Promise<{
             userData.salaire = data.salaireGerant ? Number(data.salaireGerant) : null;
             userData.boolcnaps = data.activationCnaps ?? false;
             userData.irsabool = data.activationIRSA ?? false;
+        } else if (data.salaireGerant) {
+            // Le salaire du gérant peut être renseigné même sans infoperso
+            // (c'est un champ professionnel facultatif, pas une info personnelle)
+            userData.salaire = Number(data.salaireGerant);
         }
 
         const user = await tx.utilisateur.create({ data: userData });
         console.log(`[register] user created id=${user.id} email=${user.email}`);
 
         // 5. CNAPS (optionnel)
-        if (data.infoperso && data.activationCnaps && data.numCnaps && data.montantPersonnel && data.montantEntreprise) {
+        if (data.activationCnaps && data.numCnaps && data.montantPersonnel && data.montantEntreprise) {
             await tx.cnaps.create({
                 data: { idUser: user.id, numeroCnaps: data.numCnaps, montantEmploye: data.montantPersonnel, montantEmployeur: data.montantEntreprise }
             });
@@ -98,7 +126,7 @@ export async function soumettreDemandeCompte(data: DemandeComptePost): Promise<{
         }
 
         // 6. IRSA (optionnel)
-        if (data.infoperso && data.activationIRSA && data.montantIrsa) {
+        if (data.activationIRSA && data.montantIrsa) {
             await tx.irsa.create({ data: { idUser: user.id, montant: data.montantIrsa } });
             console.log(`[register] IRSA created`);
         }
@@ -109,6 +137,7 @@ export async function soumettreDemandeCompte(data: DemandeComptePost): Promise<{
     console.log(`[register] DONE id=${result.id}`);
     return { success: true, message: 'Compte créé avec succès. Vous pouvez maintenant vous connecter.' };
 }
+
 
 // ─── 2. Lister les demandes (back-office) ───────────────────
 export async function listerDemandes(query: DemandeListQuery) {

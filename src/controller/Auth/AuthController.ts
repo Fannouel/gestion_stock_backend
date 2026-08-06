@@ -11,7 +11,7 @@ import CnapsController from "../Cnaps/CnapsController.ts";
 import { prisma } from "../../lib/prisma.ts";
 const { sign, verify } = jwt;
 
-const JWT_SECRET: string = process.env.JWT_TOKEN!;
+const JWT_SECRET: string = process.env.JWT_SECRET!;
 const JWT_EXPIRES_TIME_HOURS = 1;
 
 // ─────────────────────────────────────────────────────────────────────────────
